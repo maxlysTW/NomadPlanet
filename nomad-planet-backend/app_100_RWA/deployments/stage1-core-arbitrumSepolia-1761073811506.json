@@ -1,0 +1,16 @@
+{
+  "network": "arbitrumSepolia",
+  "timestamp": 1761073811506,
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "contracts": {
+    "SPOD": "0xE36d73ebD8a9F61d7AE9b301d20b17707122499E",
+    "Treasury": "0xC2C1F171f0824Dc679138Df7d42e53F27f2ca946",
+    "FundraisingSale": "0xf1110581c1B515AcbBca9Ac9045061F9D771ad26"
+  },
+  "initialConfig": {
+    "spodInitialSupply": "2000000.0",
+    "spodPriceWei": "0.001",
+    "minPurchaseWei": "0.01",
+    "maxPurchaseWei": "10.0"
+  }
+}

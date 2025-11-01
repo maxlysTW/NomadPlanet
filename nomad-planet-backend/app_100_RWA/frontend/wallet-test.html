@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>錢包連接測試</title>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .btn {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        .btn:hover {
+            background: #0056b3;
+        }
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .status {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+        }
+        .success { background: #d4edda; border-color: #c3e6cb; color: #155724; }
+        .error { background: #f8d7da; border-color: #f5c6cb; color: #721c24; }
+        .info { background: #d1ecf1; border-color: #bee5eb; color: #0c5460; }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔗 錢包連接測試</h1>
+        
+        <div id="status" class="status info">
+            <p>準備測試 MetaMask 連接...</p>
+        </div>
+        
+        <div>
+            <button id="check-metamask" class="btn">🦊 檢查 MetaMask</button>
+            <button id="connect-wallet" class="btn">📱 連接錢包</button>
+            <button id="get-info" class="btn">ℹ️ 獲取錢包資訊</button>
+            <button id="clear-log" class="btn">🗑️ 清除日誌</button>
+        </div>
+        
+        <div id="wallet-info" style="margin: 20px 0;"></div>
+        
+        <h3>📋 操作日誌</h3>
+        <div id="log" class="log"></div>
+    </div>
+
+    <script>
+        let provider = null;
+        let account = null;
+        
+        function log(message, type = 'info') {
+            const logElement = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.style.color = type === 'error' ? '#dc3545' : type === 'success' ? '#28a745' : '#007bff';
+            logEntry.innerHTML = `[${timestamp}] ${message}`;
+            logElement.appendChild(logEntry);
+            logElement.scrollTop = logElement.scrollHeight;
+            console.log(`[${type.toUpperCase()}]`, message);
+        }
+        
+        function updateStatus(message, type = 'info') {
+            const statusElement = document.getElementById('status');
+            statusElement.className = `status ${type}`;
+            statusElement.innerHTML = `<p>${message}</p>`;
+        }
+        
+        function updateWalletInfo(info) {
+            const walletInfoElement = document.getElementById('wallet-info');
+            if (info) {
+                walletInfoElement.innerHTML = `
+                    <div class="status success">
+                        <h4>錢包資訊</h4>
+                        <p><strong>地址:</strong> ${info.address}</p>
+                        <p><strong>網路:</strong> ${info.network} (Chain ID: ${info.chainId})</p>
+                        <p><strong>餘額:</strong> ${info.balance} ETH</p>
+                    </div>
+                `;
+            } else {
+                walletInfoElement.innerHTML = '';
+            }
+        }
+        
+        // 檢查 MetaMask
+        async function checkMetaMask() {
+            try {
+                log('檢查 MetaMask 是否已安裝...');
+                
+                if (typeof window.ethereum === 'undefined') {
+                    throw new Error('MetaMask 未安裝');
+                }
+                
+                log('✅ MetaMask 已檢測到', 'success');
+                updateStatus('✅ MetaMask 已安裝並可用', 'success');
+                
+                // 檢查 ethers.js
+                if (typeof ethers === 'undefined') {
+                    throw new Error('ethers.js 未載入');
+                }
+                
+                log('✅ ethers.js 已載入', 'success');
+                
+                // 檢查是否已連接
+                const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+                if (accounts.length > 0) {
+                    log(`🔗 已連接帳戶: ${accounts[0]}`, 'success');
+                    account = accounts[0];
+                    provider = new ethers.providers.Web3Provider(window.ethereum);
+                    await getWalletInfo();
+                } else {
+                    log('⚠️ 尚未連接任何帳戶');
+                }
+                
+            } catch (error) {
+                log(`❌ 檢查失敗: ${error.message}`, 'error');
+                updateStatus(`❌ ${error.message}`, 'error');
+            }
+        }
+        
+        // 連接錢包
+        async function connectWallet() {
+            try {
+                log('請求連接 MetaMask 錢包...');
+                updateStatus('🔄 正在連接錢包...', 'info');
+                
+                if (typeof window.ethereum === 'undefined') {
+                    throw new Error('請先安裝 MetaMask 錢包');
+                }
+                
+                // 請求帳戶權限
+                const accounts = await window.ethereum.request({
+                    method: 'eth_requestAccounts'
+                });
+                
+                if (accounts.length === 0) {
+                    throw new Error('未選擇任何帳戶');
+                }
+                
+                account = accounts[0];
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                
+                log(`✅ 錢包連接成功: ${account}`, 'success');
+                updateStatus('✅ 錢包連接成功', 'success');
+                
+                // 獲取錢包資訊
+                await getWalletInfo();
+                
+                // 設置事件監聽器
+                window.ethereum.on('accountsChanged', (accounts) => {
+                    log(`🔄 帳戶變更: ${accounts[0] || '無'}`);
+                    if (accounts.length === 0) {
+                        account = null;
+                        provider = null;
+                        updateWalletInfo(null);
+                        updateStatus('🔌 錢包已斷開連接', 'info');
+                    } else {
+                        account = accounts[0];
+                        getWalletInfo();
+                    }
+                });
+                
+                window.ethereum.on('chainChanged', (chainId) => {
+                    log(`🔄 網路變更: ${chainId}`);
+                    getWalletInfo();
+                });
+                
+            } catch (error) {
+                log(`❌ 連接失敗: ${error.message}`, 'error');
+                updateStatus(`❌ 連接失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        // 獲取錢包資訊
+        async function getWalletInfo() {
+            try {
+                if (!provider || !account) {
+                    throw new Error('錢包未連接');
+                }
+                
+                log('獲取錢包資訊...');
+                
+                // 獲取網路資訊
+                const network = await provider.getNetwork();
+                log(`網路: ${network.name} (${network.chainId})`);
+                
+                // 獲取餘額
+                const balance = await provider.getBalance(account);
+                const ethBalance = ethers.utils.formatEther(balance);
+                log(`餘額: ${ethBalance} ETH`);
+                
+                // 更新顯示
+                updateWalletInfo({
+                    address: account,
+                    network: network.name || `Unknown (${network.chainId})`,
+                    chainId: network.chainId,
+                    balance: parseFloat(ethBalance).toFixed(4)
+                });
+                
+                log('✅ 錢包資訊獲取成功', 'success');
+                
+            } catch (error) {
+                log(`❌ 獲取錢包資訊失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        // 清除日誌
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        // 設置事件監聽器
+        document.addEventListener('DOMContentLoaded', function() {
+            log('🚀 頁面載入完成，初始化測試環境...');
+            
+            document.getElementById('check-metamask').addEventListener('click', checkMetaMask);
+            document.getElementById('connect-wallet').addEventListener('click', connectWallet);
+            document.getElementById('get-info').addEventListener('click', getWalletInfo);
+            document.getElementById('clear-log').addEventListener('click', clearLog);
+            
+            // 自動檢查 MetaMask
+            setTimeout(checkMetaMask, 500);
+        });
+        
+        // 全域錯誤處理
+        window.addEventListener('error', function(event) {
+            log(`🚨 全域錯誤: ${event.error.message}`, 'error');
+        });
+        
+        window.addEventListener('unhandledrejection', function(event) {
+            log(`🚨 未處理的 Promise 拒絕: ${event.reason}`, 'error');
+        });
+    </script>
+</body>
+</html>

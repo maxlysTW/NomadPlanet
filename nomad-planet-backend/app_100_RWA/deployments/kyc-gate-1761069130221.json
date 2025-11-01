@@ -1,0 +1,12 @@
+{
+  "network": "localhost",
+  "timestamp": "2025-10-21T17:52:10.221Z",
+  "contracts": {
+    "BasicKYCGate": {
+      "address": "0xB7f8BC63BbcaD18155201308C8f3540b07f84F5e",
+      "admin": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "kycAdmin": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "transactionHash": "0xec846f9d18c039c5126afc4727ca838777178fe12a96c212ab58087212ad24e7"
+    }
+  }
+}

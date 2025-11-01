@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Self KYC 身份驗證 - RWA 碎片化平台</title>
+    
+    <!-- 引入必要的 CDN 庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    
+    <!-- QR Code 生成庫 -->
+    <script src="https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js"></script>
+    
+    <!-- 引入多鏈配置 -->
+    <script src="config-multichain.js"></script>
+    
+    <!-- 引入 Self QR 解決方案 -->
+    <script src="self-qr-solutions.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            padding: 40px;
+        }
+
+        .section {
+            margin-bottom: 40px;
+            padding: 30px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border-left: 5px solid #667eea;
+        }
+
+        .section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+        }
+
+        .wallet-section {
+            text-align: center;
+        }
+
+        .btn {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 10px;
+            min-width: 150px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn.secondary {
+            background: linear-gradient(45deg, #28a745, #20c997);
+        }
+
+        .btn.danger {
+            background: linear-gradient(45deg, #dc3545, #e74c3c);
+        }
+
+        .btn.warning {
+            background: linear-gradient(45deg, #ffc107, #ff9800);
+            color: #212529;
+        }
+
+        .wallet-connected {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .wallet-disconnected {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .address {
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .kyc-status-card {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .kyc-status-card h3 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .status-item:last-child {
+            border-bottom: none;
+        }
+
+        .status-item label {
+            font-weight: bold;
+            color: #555;
+        }
+
+        .status.valid {
+            color: #28a745;
+            font-weight: bold;
+        }
+
+        .status.invalid {
+            color: #dc3545;
+            font-weight: bold;
+        }
+
+        .permission {
+            color: #6c757d;
+        }
+
+        .expiry {
+            color: #fd7e14;
+            font-weight: bold;
+        }
+
+        .qr-code-container {
+            text-align: center;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .qr-code-container h3 {
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .qr-code {
+            margin: 20px 0;
+        }
+
+        .qr-code img {
+            border: 2px solid #667eea;
+            border-radius: 10px;
+            padding: 10px;
+            background: white;
+        }
+
+        .qr-instructions {
+            margin: 20px 0;
+            color: #666;
+        }
+
+        .qr-instructions p {
+            margin: 10px 0;
+        }
+
+        .verification-link {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            text-decoration: none;
+            margin: 10px 0;
+            transition: all 0.3s ease;
+        }
+
+        .verification-link:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+        }
+
+        .verification-data {
+            margin-top: 20px;
+            text-align: left;
+        }
+
+        .verification-data details {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            border: 1px solid #dee2e6;
+        }
+
+        .verification-data summary {
+            cursor: pointer;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .verification-data pre {
+            margin-top: 10px;
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-size: 0.9em;
+        }
+
+        .error-message {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 20px;
+            border-radius: 10px;
+            color: white;
+            font-weight: bold;
+            z-index: 1000;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .notification.success {
+            background: #28a745;
+        }
+
+        .notification.error {
+            background: #dc3545;
+        }
+
+        .notification.warning {
+            background: #ffc107;
+            color: #212529;
+        }
+
+        .notification.info {
+            background: #17a2b8;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .button-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            margin: 30px 0;
+        }
+
+        .step-indicator {
+            display: flex;
+            justify-content: center;
+            margin: 30px 0;
+        }
+
+        .step {
+            display: flex;
+            align-items: center;
+            margin: 0 10px;
+        }
+
+        .step-number {
+            background: #667eea;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+
+        .step.completed .step-number {
+            background: #28a745;
+        }
+
+        .step.active .step-number {
+            background: #ffc107;
+            color: #212529;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                margin: 10px;
+            }
+            
+            .main-content {
+                padding: 20px;
+            }
+            
+            .section {
+                padding: 20px;
+            }
+            
+            .button-group {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            .grid {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 頁面標題 -->
+        <div class="header">
+            <h1>Self KYC 身份驗證</h1>
+            <p>使用去中心化身份驗證技術，保護您的隱私與安全</p>
+        </div>
+
+        <div class="main-content">
+            <!-- 步驟指示器 -->
+            <div class="step-indicator">
+                <div class="step" id="step-1">
+                    <div class="step-number">1</div>
+                    <span>連接錢包</span>
+                </div>
+                <div class="step" id="step-2">
+                    <div class="step-number">2</div>
+                    <span>生成 QR 碼</span>
+                </div>
+                <div class="step" id="step-3">
+                    <div class="step-number">3</div>
+                    <span>掃碼驗證</span>
+                </div>
+                <div class="step" id="step-4">
+                    <div class="step-number">4</div>
+                    <span>完成驗證</span>
+                </div>
+            </div>
+
+            <!-- 錢包連接區域 -->
+            <div class="section wallet-section">
+                <h2>💼 錢包連接</h2>
+                <div id="wallet-status">
+                    <div class="wallet-disconnected">未連接錢包</div>
+                </div>
+                <button id="connect-wallet" class="btn">連接 MetaMask</button>
+            </div>
+
+            <!-- KYC 狀態顯示 -->
+            <div class="section" id="kyc-section" style="display: none;">
+                <div class="grid">
+                    <!-- KYC 狀態 -->
+                    <div>
+                        <h2>🔍 KYC 驗證狀態</h2>
+                        <div id="kyc-status">
+                            <div class="loading">
+                                <div class="spinner"></div>
+                                <span style="margin-left: 10px;">載入中...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- QR 碼顯示區域 -->
+                    <div>
+                        <h2>📱 QR 碼驗證</h2>
+                        <div id="qr-display">
+                            <div style="text-align: center; padding: 20px; color: #666;">
+                                點擊下方按鈕生成 QR 碼
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 操作按鈕 -->
+                <div class="button-group">
+                    <button id="generate-qr" class="btn">🔳 生成 QR 碼</button>
+                    <button id="simulate-verification" class="btn secondary">✅ 模擬驗證</button>
+                    <button id="revoke-kyc" class="btn danger">❌ 撤銷 KYC</button>
+                </div>
+
+                <!-- 說明區域 -->
+                <div class="section">
+                    <h2>📋 使用說明</h2>
+                    <div style="color: #666; line-height: 1.6;">
+                        <ol>
+                            <li><strong>連接錢包：</strong>點擊「連接 MetaMask」按鈕，授權網站訪問您的錢包</li>
+                            <li><strong>生成 QR 碼：</strong>點擊「生成 QR 碼」按鈕，系統將生成專屬的身份驗證 QR 碼</li>
+                            <li><strong>手機掃碼：</strong>使用手機掃描 QR 碼，在 Self 平台上完成身份驗證</li>
+                            <li><strong>等待確認：</strong>驗證完成後，系統將自動更新您的 KYC 狀態</li>
+                            <li><strong>測試功能：</strong>您可以使用「模擬驗證」按鈕測試整個流程</li>
+                        </ol>
+                        
+                        <div style="margin-top: 20px; padding: 15px; background: #e3f2fd; border-radius: 10px;">
+                            <strong>📝 注意事項：</strong>
+                            <ul style="margin-top: 10px;">
+                                <li>確保您的錢包已連接到正確的網路（Arbitrum Sepolia）</li>
+                                <li>KYC 驗證需要管理員權限，請聯繫系統管理員</li>
+                                <li>QR 碼包含您的錢包地址等敏感資訊，請勿分享給他人</li>
+                                <li>驗證過程可能需要幾分鐘時間，請耐心等待</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 引入 Self KYC 驗證系統 (修復版本) -->
+    <!-- 引入 Self KYC 驗證系統 (最新版本) -->
+    <script src="self-kyc-verification.js"></script>
+    
+    <script>
+        // 頁面特定的初始化邏輯
+        document.addEventListener('DOMContentLoaded', function() {
+            // 檢查必要的庫是否載入
+            console.log('檢查庫載入狀態:');
+            console.log('- ethers:', typeof ethers);
+            console.log('- QRCode:', typeof QRCode);
+            console.log('- MULTICHAIN_CONFIG:', typeof MULTICHAIN_CONFIG);
+            
+            // 更新步驟指示器
+            function updateStepIndicator(currentStep) {
+                for (let i = 1; i <= 4; i++) {
+                    const step = document.getElementById(`step-${i}`);
+                    if (step) {
+                        step.classList.remove('active', 'completed');
+                        if (i < currentStep) {
+                            step.classList.add('completed');
+                        } else if (i === currentStep) {
+                            step.classList.add('active');
+                        }
+                    }
+                }
+            }
+
+            // 等待 selfKYC 實例初始化
+            function waitForSelfKYC() {
+                return new Promise((resolve) => {
+                    const checkInterval = setInterval(() => {
+                        if (window.selfKYC) {
+                            clearInterval(checkInterval);
+                            resolve(window.selfKYC);
+                        }
+                    }, 100);
+                });
+            }
+
+            // 設置按鈕事件
+            async function setupEventListeners() {
+                try {
+                    console.log('等待 selfKYC 初始化...');
+                    const kyc = await waitForSelfKYC();
+                    console.log('selfKYC 已準備就緒');
+                    
+                    // 連接錢包按鈕
+                    const connectButton = document.getElementById('connect-wallet');
+                    if (connectButton) {
+                        console.log('綁定連接錢包按鈕事件');
+                        connectButton.addEventListener('click', async function() {
+                            try {
+                                console.log('點擊連接錢包按鈕');
+                                this.textContent = '連接中...';
+                                this.disabled = true;
+                                
+                                const result = await kyc.connectWallet();
+                                
+                                if (result.success) {
+                                    this.textContent = '✅ 錢包已連接';
+                                    this.classList.add('connected');
+                                    updateStepIndicator(2);
+                                    
+                                    // 顯示 KYC 區域
+                                    const kycSection = document.getElementById('kyc-section');
+                                    if (kycSection) {
+                                        kycSection.style.display = 'block';
+                                    }
+                                } else {
+                                    throw new Error('連接失敗');
+                                }
+                                
+                            } catch (error) {
+                                console.error('連接錢包失敗:', error);
+                                this.textContent = '連接失敗，重試';
+                                this.disabled = false;
+                                
+                                alert('連接錢包失敗: ' + error.message);
+                            }
+                        });
+                    } else {
+                        console.error('找不到連接錢包按鈕');
+                    }
+                    
+                    // 生成 QR 碼按鈕
+                    const generateButton = document.getElementById('generate-qr');
+                    if (generateButton) {
+                        console.log('綁定生成 QR 碼按鈕事件');
+                        generateButton.addEventListener('click', async function() {
+                            try {
+                                console.log('點擊生成 QR 碼按鈕');
+                                
+                                if (!kyc.userAccount) {
+                                    alert('請先連接 MetaMask 錢包');
+                                    return;
+                                }
+                                
+                                this.textContent = '生成中...';
+                                this.disabled = true;
+                                updateStepIndicator(3);
+                                
+                                const qrResult = await kyc.generateSelfQRCode();
+                                
+                                if (qrResult.success) {
+                                    await kyc.displayQRCode(qrResult);
+                                    this.textContent = '✅ QR 碼已生成';
+                                    this.classList.add('generated');
+                                }
+                                
+                            } catch (error) {
+                                console.error('生成 QR 碼失敗:', error);
+                                this.textContent = '生成失敗，重試';
+                                this.disabled = false;
+                                
+                                alert('生成 QR 碼失敗: ' + error.message);
+                            }
+                        });
+                    }
+                    
+                    // 其他按鈕事件
+                    const simulateButton = document.getElementById('simulate-verification');
+                    if (simulateButton) {
+                        simulateButton.addEventListener('click', async function() {
+                            try {
+                                if (!kyc.userAccount) {
+                                    alert('請先連接 MetaMask 錢包');
+                                    return;
+                                }
+                                
+                                this.textContent = '模擬中...';
+                                this.disabled = true;
+                                
+                                // 模擬驗證成功
+                                setTimeout(() => {
+                                    updateStepIndicator(4);
+                                    alert('模擬驗證成功！');
+                                    this.textContent = '✅ 模擬驗證';
+                                    this.disabled = false;
+                                }, 2000);
+                                
+                            } catch (error) {
+                                console.error('模擬驗證失敗:', error);
+                                this.textContent = '模擬失敗，重試';
+                                this.disabled = false;
+                            }
+                        });
+                    }
+                    
+                } catch (error) {
+                    console.error('設置事件監聽器失敗:', error);
+                }
+            }
+
+            // 初始化
+            setupEventListeners();
+            updateStepIndicator(1);
+        });
+    </script>
+</body>
+</html>

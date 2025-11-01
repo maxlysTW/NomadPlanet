@@ -1,0 +1,27 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": "421614",
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "timestamp": "2025-10-22T07:32:11.532Z",
+  "contracts": {
+    "SPOD": "0xcE56e4b561aE8b97213aED300f0e9BF0A3AF5441",
+    "BasicKYCGate": "0x2f2F507CF9a31476eB2713EBF38b78153d846c7C",
+    "AssetRegistry721": "0xb5c43b5917Eb9aFB64A3F6cB6cC33C26AA896034",
+    "VaultFactory": "0xc7de8FAb1eC6a73Bd3520319F0Ad60A73A38CfaC",
+    "RevenueSplitter": "0x439ff8bB6d7fB6c06B27a64146E4b5e5dD255361",
+    "Treasury": "0x57E736d0739842fa6B8526422F16530e7D3aa928",
+    "FundraisingSale": "0x8ECE8df1569008C3b720e68D7F0a8972f5D2a579"
+  },
+  "revenuePools": {
+    "eth": {
+      "projectId": 1,
+      "poolId": "0x6ac1b981b4452354ad8bd156fe151bcb91252dea9ed7232af4d0e64b50c09dcf",
+      "rewardToken": "0x0000000000000000000000000000000000000000"
+    },
+    "spod": {
+      "projectId": 2,
+      "poolId": "0x7db521b321e9898b1f81dd5338025ea235cc1bcd643c3d9884caabb1ec2f238b",
+      "rewardToken": "0xcE56e4b561aE8b97213aED300f0e9BF0A3AF5441"
+    }
+  }
+}

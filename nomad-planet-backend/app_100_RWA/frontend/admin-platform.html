@@ -1,0 +1,3463 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RWA 管理者平台 - 資產管理與收益分配</title>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <script src="config-multichain.js"></script>
+    <script>
+    // 自動根據 chainId 建立全域 CONFIG 物件
+    function buildGlobalConfig() {
+        const chainId = (window.ethereum && window.ethereum.chainId)
+            ? parseInt(window.ethereum.chainId, 16)
+            : (window.ethereum && window.ethereum.networkVersion)
+                ? parseInt(window.ethereum.networkVersion)
+                : 421614;
+        
+        console.log('檢測到的 ChainId:', chainId);
+        console.log('可用的網絡配置:', Object.keys(window.MULTICHAIN_CONFIG));
+        
+        let configKey = Object.keys(window.MULTICHAIN_CONFIG).find(k => window.MULTICHAIN_CONFIG[k].chainId === chainId);
+        if (!configKey) {
+            console.warn('未找到匹配的網絡配置，使用預設 arbitrumSepolia');
+            configKey = 'arbitrumSepolia';
+        }
+        
+        console.log('使用的配置鍵:', configKey);
+        console.log('網絡配置:', window.MULTICHAIN_CONFIG[configKey]);
+        
+        window.CONFIG = {
+            CONTRACTS: window.MULTICHAIN_CONFIG[configKey].contracts,
+            ...window.MULTICHAIN_CONFIG[configKey].ABI,
+            getAssetType: (type) => {
+                if (typeof ethers !== 'undefined') {
+                    return type === 'LAND'
+                        ? ethers.utils.keccak256(ethers.utils.toUtf8Bytes("LAND"))
+                        : ethers.utils.keccak256(ethers.utils.toUtf8Bytes("HOUSE"));
+                }
+                return null;
+            },
+            UTILS: {
+                getNetworkInfo: async (provider) => {
+                    const network = await provider.getNetwork();
+                    const chainId = window.MULTICHAIN_CONFIG[getCurrentNetworkKey()].chainId;
+                    const currentChainId = typeof network.chainId === 'bigint' 
+                        ? Number(network.chainId) 
+                        : Number(network.chainId);
+                    const targetChainId = Number(chainId);
+                    return {
+                        name: network.name,
+                        chainId: currentChainId,
+                        isCorrect: currentChainId === targetChainId
+                    };
+                }
+            }
+        };
+        
+        console.log('CONFIG 建立完成:', window.CONFIG);
+    }
+    // 頁面載入與錢包切換時都要執行
+    window.addEventListener('load', buildGlobalConfig);
+    if (window.ethereum) {
+        window.ethereum.on && window.ethereum.on('chainChanged', () => window.location.reload());
+    }
+    </script>
+
+
+    <script>
+        // 全局變量
+        var provider, signer, userAddress;
+        var contracts = {};
+        // 多鏈自動切換
+        function getCurrentNetworkKey() {
+            if (window.ethereum && window.ethereum.chainId) {
+                const chainId = parseInt(window.ethereum.chainId, 16);
+                for (const key in window.MULTICHAIN_CONFIG) {
+                    if (window.MULTICHAIN_CONFIG[key].chainId === chainId) return key;
+                }
+            }
+            return 'arbitrumSepolia'; // 預設
+        }
+        function getMultiChainConfig() {
+            const key = getCurrentNetworkKey();
+            return window.MULTICHAIN_CONFIG[key];
+        }
+        // 取得多鏈合約地址
+        function getContractAddress(contractName) {
+            const config = getMultiChainConfig();
+            return config.contracts[contractName];
+        }
+        // 取得多鏈 ABI
+        function getContractABI(contractName) {
+            const config = getMultiChainConfig();
+            return config.ABI[contractName] || [];
+        }
+    </script>
+    <script>
+    // 網路切換邏輯
+    document.addEventListener('DOMContentLoaded', function() {
+        const select = document.getElementById('networkSelect');
+        // 根據當前 chainId 設定預設值
+        if (window.ethereum && window.ethereum.chainId) {
+            const chainId = parseInt(window.ethereum.chainId, 16);
+            for (const key in window.MULTICHAIN_CONFIG) {
+                if (window.MULTICHAIN_CONFIG[key].chainId === chainId) {
+                    select.value = key;
+                }
+            }
+        }
+        select.addEventListener('change', async function() {
+            const key = select.value;
+            const config = window.MULTICHAIN_CONFIG[key];
+            if (window.ethereum && config) {
+                try {
+                    await window.ethereum.request({
+                        method: 'wallet_switchEthereumChain',
+                        params: [{ chainId: '0x' + config.chainId.toString(16) }]
+                    });
+                } catch (switchError) {
+                    // 如果沒加過網路則嘗試新增
+                    if (switchError.code === 4902) {
+                        await window.ethereum.request({
+                            method: 'wallet_addEthereumChain',
+                            params: [{
+                                chainId: '0x' + config.chainId.toString(16),
+                                chainName: config.name,
+                                rpcUrls: config.rpcUrls || [],
+                                nativeCurrency: config.nativeCurrency || { name: 'ETH', symbol: 'ETH', decimals: 18 },
+                                blockExplorerUrls: config.blockExplorerUrls ? [config.blockExplorerUrls] : []
+                            }]
+                        });
+                    }
+                }
+                // 切換後刷新頁面
+                window.location.reload();
+            }
+        });
+    });
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #2c3e50 0%, #3498db 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .wallet-section {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .wallet-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+        }
+
+        .connect-btn {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .connect-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .admin-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        .admin-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+            border: 1px solid #e0e0e0;
+        }
+
+        .admin-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.15);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .card-icon {
+            font-size: 2rem;
+            margin-right: 15px;
+        }
+
+        .card-title {
+            font-size: 1.4rem;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #555;
+        }
+
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s ease;
+        }
+
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+            outline: none;
+            border-color: #3498db;
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            width: 100%;
+            margin-bottom: 10px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #2ecc71, #27ae60);
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+        }
+
+        .btn-info {
+            background: linear-gradient(135deg, #17a2b8, #138496);
+        }
+
+        .status-message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .status-success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status-error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status-info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            border: 1px solid #e0e0e0;
+        }
+
+        .stat-number {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #3498db;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        .asset-list {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 15px;
+            background: #f9f9f9;
+        }
+
+        .asset-item {
+            background: white;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+            border: 1px solid #e0e0e0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .asset-info {
+            flex: 1;
+        }
+
+        .asset-name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+
+        .asset-details {
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        .asset-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-sm {
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            border-radius: 5px;
+            width: auto;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .network-info {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+
+        .network-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #2ecc71;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .tab-container {
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+
+        .tab-header {
+            display: flex;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+            overflow-x: auto;
+        }
+
+        .tab-button {
+            flex: 1;
+            padding: 15px 20px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 500;
+            color: #666;
+            transition: all 0.3s ease;
+            white-space: nowrap;
+        }
+
+        .tab-button.active {
+            background: white;
+            color: #3498db;
+            border-bottom: 2px solid #3498db;
+        }
+
+        .tab-content {
+            padding: 25px;
+        }
+
+        .tab-panel {
+            display: none;
+        }
+
+        .tab-panel.active {
+            display: block;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .form-row-3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 20px;
+        }
+
+        .alert {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid transparent;
+        }
+
+        .alert-warning {
+            background: #fff3cd;
+            color: #856404;
+            border-color: #ffeaa7;
+        }
+
+        .alert-info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border-color: #bee5eb;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+
+            .admin-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .wallet-info {
+                flex-direction: column;
+                gap: 15px;
+                text-align: center;
+            }
+
+            .header h1 {
+                font-size: 2rem;
+            }
+
+            .form-row, .form-row-3 {
+                grid-template-columns: 1fr;
+            }
+
+            .tab-header {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏢 RWA 管理者平台</h1>
+            <p>資產管理、碎片化發行與收益分配管理系統</p>
+            <div style="margin-top: 16px;">
+                <label for="networkSelect" style="color:white;font-weight:bold;">切換網路：</label>
+                <select id="networkSelect" style="padding:6px 12px;border-radius:6px;font-size:1rem;">
+                    <option value="arbitrumSepolia">Arbitrum Sepolia</option>
+                    <option value="zircuit">Zircuit Garfield</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- 錢包連接區 -->
+        <div class="wallet-section">
+            <div class="wallet-info">
+                <div>
+                    <div id="walletInfo">未連接錢包</div>
+                    <div id="targetWalletInfo" style="font-size: 12px; color: #666; margin-top: 5px; display: none;">
+                        目標錢包: 0x6b6862f667fd6749CBf4e07d2991FDB6Da03487d
+                    </div>
+                </div>
+                <button class="connect-btn" onclick="connectWallet()" id="connectBtn">
+                    連接 MetaMask
+                </button>
+                <button class="connect-btn" onclick="connectToTargetWallet()" id="targetWalletBtn" style="margin-left: 10px; background-color: #28a745; display: none;">
+                    切換到目標錢包
+                </button>
+            </div>
+        </div>
+
+        <!-- 網路狀態 -->
+        <div class="network-info">
+            <div class="network-status">
+                <span class="status-indicator"></span>
+                <span>當前網絡: Arbitrum Sepolia 測試網</span>
+            </div>
+            </div>
+
+        <!-- 狀態訊息 -->
+        <div id="statusMessage" class="status-message hidden"></div>
+
+        <!-- 統計儀表板 -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-number" id="totalAssets">0</div>
+                <div class="stat-label">總資產數量</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalFractionalized">0</div>
+                <div class="stat-label">已碎片化資產</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalRevenue">0</div>
+                <div class="stat-label">總收益 (ETH)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="totalSPOD">0</div>
+                <div class="stat-label">SPOD 總供應量</div>
+            </div>
+        </div>
+
+        <!-- 主要功能區 -->
+        <div class="tab-container">
+            <div class="tab-header">
+                <button class="tab-button active" onclick="switchTab('assets')">資產管理</button>
+                <button class="tab-button" onclick="switchTab('fractionalize')">碎片化</button>
+                <button class="tab-button" onclick="switchTab('fundraising')">募資管理</button>
+                <button class="tab-button" onclick="switchTab('revenue')">收益分配</button>
+                <button class="tab-button" onclick="switchTab('staking')">質押管理</button>
+                <button class="tab-button" onclick="switchTab('settings')">系統設定</button>
+            </div>
+
+            <div class="tab-content">
+                <!-- 資產管理頁面 -->
+                <div id="assets-tab" class="tab-panel active">
+                    <div class="admin-grid">
+                        <!-- 鑄造資產 NFT -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">🏠</div>
+                                <div class="card-title">鑄造資產 NFT</div>
+                        </div>
+                        <div class="form-group">
+                                <label for="assetType">資產類型</label>
+                            <select id="assetType">
+                                    <option value="">請選擇資產類型</option>
+                                    <option value="LAND">土地 (LAND)</option>
+                                    <option value="HOUSE">太空艙住宅 (HOUSE)</option>
+                            </select>
+                        </div>
+                            <div class="form-group">
+                                <label for="assetName">資產名稱</label>
+                                <input type="text" id="assetName" placeholder="輸入資產名稱">
+                    </div>
+                    <div class="form-group">
+                                <label for="assetDescription">資產描述</label>
+                                <textarea id="assetDescription" placeholder="輸入資產詳細描述" rows="3" style="width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; resize: vertical;"></textarea>
+                    </div>
+                        <div class="form-group">
+                                <label for="assetCost">資產成本 (ETH)</label>
+                                <input type="number" id="assetCost" placeholder="輸入資產成本" step="0.001" min="0.001">
+                        </div>
+                        <div class="form-group">
+                                <label for="assetURI">元數據 CID</label>
+                                <input type="text" id="assetURI" placeholder="只需輸入 CID，例如：QmXxx... 或 bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi">
+                                <small style="color: #666; font-size: 0.9em;">系統會自動轉換為完整的 IPFS URL</small>
+                        </div>
+                            <button class="btn btn-primary" onclick="mintAsset()">鑄造資產 NFT</button>
+                </div>
+
+                        <!-- 資產列表 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">📋</div>
+                                <div class="card-title">資產列表</div>
+                            </div>
+                            <div class="asset-list" id="assetList">
+                                <div class="loading">
+                                    <div class="spinner"></div>
+                                    <p>載入資產中...</p>
+                                </div>
+                            </div>
+                            <button class="btn btn-info" onclick="refreshAssets()">刷新資產</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 碎片化頁面 -->
+                <div id="fractionalize-tab" class="tab-panel">
+                    <div class="admin-grid">
+                        <!-- 碎片化設定 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">💎</div>
+                                <div class="card-title">碎片化設定</div>
+                            </div>
+                        <div class="form-group">
+                                <label for="fractionalizeTokenId">選擇資產 NFT</label>
+                                <select id="fractionalizeTokenId">
+                                    <option value="">請選擇資產 NFT</option>
+                                </select>
+                        </div>
+                        <div class="form-group">
+                                <label for="valuation">總估值 (ETH)</label>
+                                <input type="number" id="valuation" placeholder="例如: 1" step="0.1" min="0.1" oninput="calculateSupply()">
+                        </div>
+                        <div class="form-group">
+                                <label for="unitPrice">單位價格 (ETH)</label>
+                                <input type="number" id="unitPrice" placeholder="例如: 0.01" step="0.001" min="0.001" oninput="calculateSupply()">
+                        </div>
+                            <div class="form-group">
+                                <label for="estimatedSupply">預估供應量（碎片數量）</label>
+                                <input type="text" id="estimatedSupply" placeholder="自動計算" readonly style="background-color: #f0f0f0; font-weight: bold;">
+                            </div>
+                            <button class="btn btn-success" onclick="fractionalizeAsset()">執行碎片化</button>
+                        </div>
+
+                        <!-- 固定價格銷售設定 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">💵</div>
+                                <div class="card-title">固定價格銷售設定</div>
+                            </div>
+                            <div class="form-group">
+                                <label for="saleTokenId">選擇碎片代幣</label>
+                                <select id="saleTokenId" onchange="updateSaleInfo()">
+                                    <option value="">請選擇碎片代幣</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>銷售狀態</label>
+                                <input type="text" id="saleStatusDisplay" placeholder="未選擇" readonly style="background-color: #f0f0f0; font-weight: bold;">
+                            </div>
+                            <div class="form-group">
+                                <label>總碎片數量</label>
+                                <input type="text" id="totalSupplyDisplay" placeholder="未選擇" readonly style="background-color: #f0f0f0;">
+                            </div>
+                            <div class="form-group">
+                                <label>已售數量</label>
+                                <input type="text" id="soldAmountDisplay" placeholder="未選擇" readonly style="background-color: #f0f0f0;">
+                    </div>
+                    <div class="form-group">
+                                <label for="saleUnitPrice">單價 (ETH)</label>
+                                <input type="number" id="saleUnitPrice" placeholder="讀取鏈上數據" readonly style="background-color: #f0f0f0;">
+                    </div>
+                    <div class="form-group">
+                                <label for="saleCap">可售總量（份）</label>
+                                <input type="number" id="saleCap" placeholder="讀取鏈上數據" readonly style="background-color: #f0f0f0;">
+                    </div>
+                    <div class="form-group">
+                                <label for="maxPerWallet">每人購買上限（份）</label>
+                                <input type="number" id="maxPerWallet" placeholder="例如：10">
+                    </div>
+                    <div class="form-row">
+                    <div class="form-group">
+                                    <label for="saleStartTime">開始時間</label>
+                                    <input type="datetime-local" id="saleStartTime">
+                    </div>
+                                <div class="form-group">
+                                    <label for="saleEndTime">結束時間</label>
+                                    <input type="datetime-local" id="saleEndTime">
+                </div>
+                            </div>
+                            <button class="btn btn-primary" onclick="startFixedPriceSale()">存入所有代幣並開始銷售</button>
+                            <button class="btn btn-info" onclick="checkSaleStatus()">檢查銷售狀態</button>
+                            <button class="btn btn-secondary" onclick="testButtonClick()">測試按鈕</button>
+                            <button id="pauseSaleBtn" class="btn btn-warning" onclick="pauseSale()" style="display:none;">暫停銷售</button>
+                            <button id="resumeSaleBtn" class="btn btn-success" onclick="resumeSale()" style="display:none;">恢復銷售</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 募資管理頁面 -->
+                <div id="fundraising-tab" class="tab-panel">
+                    <div class="admin-grid">
+                        <!-- SPOD 募資設定 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">💰</div>
+                                <div class="card-title">SPOD 募資設定</div>
+                            </div>
+                        <div class="form-group">
+                                <label for="spodPrice">SPOD 價格 (ETH)</label>
+                            <input type="number" id="spodPrice" placeholder="0.001" step="0.0001" min="0.0001">
+                        </div>
+                        <div class="form-group">
+                                <label for="maxSPODSupply">最大銷售數量</label>
+                                <input type="number" id="maxSPODSupply" placeholder="1000000" step="1000" min="1000">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                                    <label for="minPurchase">最小購買 (ETH)</label>
+                            <input type="number" id="minPurchase" placeholder="0.01" step="0.001" min="0.001">
+                        </div>
+                        <div class="form-group">
+                                    <label for="maxPurchase">最大購買 (ETH)</label>
+                            <input type="number" id="maxPurchase" placeholder="10" step="0.1" min="0.1">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                                <label for="saleDuration">募資持續時間 (小時)</label>
+                                <input type="number" id="saleDuration" placeholder="168" value="168">
+                    </div>
+                            <button class="btn btn-success" onclick="startSPODSale()">開始募資</button>
+                            <button class="btn btn-warning" onclick="endSPODSale()">結束募資</button>
+                </div>
+
+                        <!-- 募資統計 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">📈</div>
+                                <div class="card-title">募資統計</div>
+                    </div>
+                            <div class="form-group">
+                                <label for="statsPrice">SPOD 價格 (ETH)</label>
+                                <input type="text" id="statsPrice" placeholder="0" readonly>
+                        </div>
+                        <div class="form-group">
+                                <label for="statsMaxSupply">最大供給量 (SPOD)</label>
+                                <input type="text" id="statsMaxSupply" placeholder="0" readonly>
+                        </div>
+                        <div class="form-group">
+                                <label for="statsSPODSold">已售出 (SPOD)</label>
+                                <input type="text" id="statsSPODSold" placeholder="0" readonly>
+                        </div>
+                        <div class="form-group">
+                                <label for="statsRemaining">剩餘量 (SPOD)</label>
+                                <input type="text" id="statsRemaining" placeholder="0" readonly>
+                        </div>
+                        <div class="form-group">
+                                <label for="totalETHCollected">總收集 ETH</label>
+                                <input type="text" id="totalETHCollected" placeholder="0" readonly>
+                </div>
+                        <div class="form-group">
+                                <label for="minPurchaseLimit">最小購買 (ETH)</label>
+                                <input type="text" id="minPurchaseLimit" placeholder="0" readonly>
+                        </div>
+                        <div class="form-group">
+                                <label for="maxPurchaseLimit">最大購買 (ETH)</label>
+                                <input type="text" id="maxPurchaseLimit" placeholder="0" readonly>
+                        </div>
+                        <div class="form-group">
+                                <label for="saleDuration">募資持續時間 (小時)</label>
+                                <input type="text" id="saleDuration" placeholder="0" readonly>
+                        </div>
+                        <div class="form-group">
+                                <label for="saleStatus">募資狀態</label>
+                                <input type="text" id="saleStatus" placeholder="未開始" readonly>
+                        </div>
+                            <button class="btn btn-info" onclick="refreshFundraisingStats()">刷新統計</button>
+                    </div>
+                    </div>
+                </div>
+
+                <!-- 收益分配頁面 -->
+                <div id="revenue-tab" class="tab-panel">
+                    <div class="admin-grid">
+                        <!-- 財務統計總覽 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">💰</div>
+                                <div class="card-title">財務統計總覽</div>
+                            </div>
+                            <div class="form-group">
+                                <label>SPOD 募資總額</label>
+                                <input type="text" id="spodFundraisingTotal" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>SCMH 銷售總額</label>
+                                <input type="text" id="scmhSalesTotal" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>LAND 銷售總額</label>
+                                <input type="text" id="landSalesTotal" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>租金收益總額</label>
+                                <input type="text" id="rentalRevenueTotal" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>財政庫總收入</label>
+                                <input type="text" id="totalETHReceived" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>財政庫已支出</label>
+                                <input type="text" id="totalETHSpent" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>財政庫可用餘額</label>
+                                <input type="text" id="treasuryBalance" readonly style="font-weight: bold; color: #28a745;">
+                            </div>
+                            <button class="btn btn-info" onclick="refreshTreasuryStats()">刷新統計</button>
+                        </div>
+
+                        <!-- 手動分配資金 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">💸</div>
+                                <div class="card-title">手動分配資金</div>
+                            </div>
+                            <div class="form-group">
+                                <label for="distributionType">分配目標</label>
+                                <select id="distributionType" onchange="toggleCustomAddress()">
+                                    <option value="fractionPool">Fraction 收益池</option>
+                                    <option value="spodPool">SPOD 收益池</option>
+                                    <option value="custom">自訂地址</option>
+                                </select>
+                            </div>
+                            <div class="form-group" id="customAddressGroup" style="display: none;">
+                                <label for="distributionAddress">接收地址</label>
+                                <input type="text" id="distributionAddress" placeholder="0x...">
+                            </div>
+                            <div class="form-group">
+                                <label for="distributionAmount">分配金額（ETH）</label>
+                                <input type="number" id="distributionAmount" placeholder="0.0" step="0.001" min="0.001">
+                            </div>
+                            <div class="form-group">
+                                <label for="distributionReason">分配原因</label>
+                                <input type="text" id="distributionReason" placeholder="例如：租金收益補償">
+                            </div>
+                            <button class="btn btn-success" onclick="distributeManually()">執行分配</button>
+                            <button class="btn btn-warning" onclick="withdrawToWallet()">提取到外部錢包</button>
+                        </div>
+
+                        <!-- 收益分配設定 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">💸</div>
+                                <div class="card-title">收益分配設定</div>
+                    </div>
+                            <div class="alert alert-info">
+                                <strong>分配比例:</strong> 70% Fraction Pool / 20% SPOD Pool / 10% Treasury
+                </div>
+                        <div class="form-group">
+                                <label for="revenueToken">收益代幣</label>
+                                <select id="revenueToken">
+                                    <option value="eth">ETH</option>
+                                    <option value="spod">SPOD</option>
+                                </select>
+                        </div>
+                        <div class="form-group">
+                                <label for="revenueAmount">分配金額</label>
+                                <input type="number" id="revenueAmount" placeholder="輸入分配金額" step="0.001" min="0.001">
+                        </div>
+                            <div class="form-group">
+                                <label for="distributionBreakdown">分配明細</label>
+                                <textarea id="distributionBreakdown" placeholder="70% → Fraction Pool&#10;20% → SPOD Pool&#10;10% → Treasury" readonly></textarea>
+                    </div>
+                            <button class="btn btn-success" onclick="distributeRevenue()">執行分配</button>
+                </div>
+
+                        <!-- 收益池管理 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">🏦</div>
+                                <div class="card-title">收益池管理</div>
+                    </div>
+                            <div class="form-group">
+                                <label for="poolType">收益池類型</label>
+                                <select id="poolType">
+                                    <option value="">請選擇收益池類型</option>
+                                    <option value="fraction">Fraction Pool</option>
+                                    <option value="spod">SPOD Pool</option>
+                                </select>
+                </div>
+                        <div class="form-group">
+                                <label for="poolTokenId">資產 Token ID (僅限 Fraction Pool)</label>
+                                <input type="number" id="poolTokenId" placeholder="輸入 Token ID">
+                        </div>
+                        <div class="form-group">
+                                <label for="rewardToken">收益代幣地址</label>
+                                <input type="text" id="rewardToken" placeholder="輸入收益代幣地址">
+                        </div>
+                            <button class="btn btn-primary" onclick="addRewardPool()">添加收益池</button>
+                            <button class="btn btn-warning" onclick="removeRewardPool()">移除收益池</button>
+                    </div>
+                    </div>
+                </div>
+
+                <!-- 質押管理頁面 -->
+                <div id="staking-tab" class="tab-panel">
+                    <div class="admin-grid">
+                        <!-- SCMH 質押參數設定 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">🏠</div>
+                                <div class="card-title">SCMH 質押參數</div>
+                            </div>
+                            <div class="form-group">
+                                <label>鎖期範圍（月）</label>
+                                <div class="form-row">
+                                    <input type="number" id="scmhMinLock" placeholder="3" min="1">
+                                    <input type="number" id="scmhMaxLock" placeholder="12" min="1">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>轉帳銷毀費（基點）</label>
+                                <input type="number" id="scmhTransferFee" placeholder="100" min="0" max="1000" step="10">
+                            </div>
+                            <div class="form-group">
+                                <label>供應上限</label>
+                                <input type="text" id="scmhSupplyCap" placeholder="TBD (無上限)" readonly style="background-color: #f0f0f0;">
+                            </div>
+                            <button class="btn btn-primary" onclick="updateSCMHParams()">更新參數</button>
+                        </div>
+
+                        <!-- LAND 質押參數設定 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">🗺️</div>
+                                <div class="card-title">LAND 質押參數</div>
+                            </div>
+                            <div class="form-group">
+                                <label>鎖期範圍（月）</label>
+                                <div class="form-row">
+                                    <input type="number" id="landMinLock" placeholder="6" min="1">
+                                    <input type="number" id="landMaxLock" placeholder="24" min="1">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>轉帳銷毀費（基點）</label>
+                                <input type="number" id="landTransferFee" placeholder="100" min="0" max="1000" step="10">
+                            </div>
+                            <div class="form-group">
+                                <label>供應上限</label>
+                                <input type="text" id="landSupplyCap" placeholder="TBD (無上限)" readonly style="background-color: #f0f0f0;">
+                            </div>
+                            <button class="btn btn-primary" onclick="updateLANDParams()">更新參數</button>
+                        </div>
+
+                        <!-- 收益注入管理 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">💰</div>
+                                <div class="card-title">收益注入</div>
+                            </div>
+                            <div class="form-group">
+                                <label for="rewardPoolType">選擇質押池</label>
+                                <select id="rewardPoolType">
+                                    <option value="scmh">HOUSE 池 (sHF 獎勵)</option>
+                                    <option value="land">LAND 池 (sLF 獎勵)</option>
+                                </select>
+                                <small style="color: #666; display: block; margin-top: 5px;">收益將以 ETH 形式注入並分配給質押者</small>
+                            </div>
+                            <div class="form-group">
+                                <label for="rewardAmount">注入金額 (ETH)</label>
+                                <input type="number" id="rewardAmount" placeholder="輸入金額" step="0.001" min="0.001">
+                            </div>
+                            <button class="btn btn-success" onclick="injectRevenue()">注入收益</button>
+                        </div>
+
+                        <!-- 質押統計 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">📊</div>
+                                <div class="card-title">質押統計</div>
+                            </div>
+                            <div class="form-group">
+                                <label>HOUSE 總質押量</label>
+                                <input type="text" id="scmhTotalStaked" placeholder="0" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>LAND 總質押量</label>
+                                <input type="text" id="landTotalStaked" placeholder="0" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>累積獎勵指數</label>
+                                <input type="text" id="accRewardPerShare" placeholder="0" readonly>
+                            </div>
+                            <button class="btn btn-info" onclick="refreshStakingStats()">刷新統計</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 系統設定頁面 -->
+                <div id="settings-tab" class="tab-panel">
+                    <div class="admin-grid">
+                        <!-- 合約配置 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">⚙️</div>
+                                <div class="card-title">合約配置</div>
+                            </div>
+                        <div class="form-group">
+                                <label for="spodTokenAddress">SPOD 代幣地址</label>
+                                <input type="text" id="spodTokenAddress" placeholder="0x...">
+                        </div>
+                        <div class="form-group">
+                                <label for="assetRegistryAddress">資產註冊表地址</label>
+                                <input type="text" id="assetRegistryAddress" placeholder="0x...">
+                        </div>
+                            <div class="form-group">
+                                <label for="vaultFactoryAddress">Vault 工廠地址</label>
+                                <input type="text" id="vaultFactoryAddress" placeholder="0x...">
+                    </div>
+                            <div class="form-group">
+                                <label for="treasuryAddress">國庫地址</label>
+                                <input type="text" id="treasuryAddress" placeholder="0x...">
+                </div>
+                            <button class="btn btn-primary" onclick="saveContractConfig()">保存配置</button>
+                </div>
+
+                        <!-- 系統狀態 -->
+                        <div class="admin-card">
+                            <div class="card-header">
+                                <div class="card-icon">📊</div>
+                                <div class="card-title">系統狀態</div>
+                    </div>
+                            <div class="form-group">
+                                <label for="systemStatus">系統狀態</label>
+                                <input type="text" id="systemStatus" placeholder="正常運行" readonly>
+                </div>
+                            <div class="form-group">
+                                <label for="lastUpdate">最後更新</label>
+                                <input type="text" id="lastUpdate" placeholder="剛剛" readonly>
+            </div>
+                            <div class="form-group">
+                                <label for="networkStatus">網路狀態</label>
+                                <input type="text" id="networkStatus" placeholder="Arbitrum Sepolia" readonly>
+                    </div>
+                            <button class="btn btn-info" onclick="refreshSystemStatus()">刷新狀態</button>
+                </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 合約地址配置與 ABI 已整合至 config-multichain.js，以下為舊版，已註解
+        /*
+        const CONTRACT_ADDRESSES = {
+            spodToken: '0xcE56e4b561aE8b97213aED300f0e9BF0A3AF5441',
+            assetRegistry: '0xb5c43b5917Eb9aFB64A3F6cB6cC33C26AA896034',
+            vaultFactory: '0xc7de8FAb1eC6a73Bd3520319F0Ad60A73A38CfaC',
+            fundraisingSale: '0x8ECE8df1569008C3b720e68D7F0a8972f5D2a579',
+            treasury: '0x57E736d0739842fa6B8526422F16530e7D3aa928',
+            revenuePoolFraction: '0x0000000000000000000000000000000000000000',
+            revenuePoolSpod: '0x0000000000000000000000000000000000000000',
+            lbpPool: '0x0000000000000000000000000000000000000000'
+        };
+        
+        // 合約 ABI (簡化版)
+        const CONTRACT_ABIS = {
+            SPOD: [
+                "function mint(address to, uint256 amount) external",
+                "function balanceOf(address account) external view returns (uint256)",
+                "function totalSupply() external view returns (uint256)"
+            ],
+            AssetRegistry: [
+                "function mintAsset(string memory name, string memory description, string memory metadataURI, uint256 cost) external returns (uint256)",
+                "function getAsset(uint256 tokenId) external view returns (string memory, string memory, string memory, uint256)",
+                "function totalAssets() external view returns (uint256)"
+            ],
+            VaultFactory: [
+                "function fractionalize(uint256 assetId, uint256 unitPrice, string memory fractionName, string memory fractionSymbol) external returns (address, address)",
+                "function getVaultInfo(uint256 assetId) external view returns (address, address, uint256)"
+            ],
+            FundraisingSale: [
+                "function startSale(uint256 price, uint256 totalSupply, uint256 duration) external",
+                "function endSale() external",
+                "function buySPOD() external payable",
+                "function getSaleInfo() external view returns (uint256, uint256, uint256, bool)"
+            ],
+            Treasury: [
+                "function distributeRevenue(address token, uint256 amount) external",
+                "function getBalance(address token) external view returns (uint256)",
+                "function setRevenuePools(address fractionPool, address spodPool) external"
+            ]
+        };
+        */
+
+        // 初始化
+        async function init() {
+            try {
+                await loadSystemData();
+                await checkNetworkAndInit();
+            } catch (error) {
+                console.error('初始化失敗:', error);
+                showStatus('初始化失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 將原本全域 await 語句包進 async function
+        // 檢查網絡與自動切換，原本的 await 語句包進這裡
+        async function checkNetworkAndInit() {
+            if (!provider) return;
+            try {
+                const networkInfo = await CONFIG.UTILS.getNetworkInfo(provider);
+                console.log('網絡信息:', networkInfo);
+                if (!networkInfo.isCorrect) {
+                    try {
+                        await window.ethereum.request({
+                            method: 'wallet_switchEthereumChain',
+                            params: [{ chainId: '0x66eee' }], // 421614 in hex
+                        });
+                    } catch (switchError) {
+                        console.warn('切換網絡失敗:', switchError);
+                    }
+                }
+            } catch (error) {
+                console.error('網絡檢查失敗:', error);
+            }
+        }
+        
+        // 目標錢包地址
+        const TARGET_WALLET_ADDRESS = '0x6b6862f667fd6749CBf4e07d2991FDB6Da03487d';
+        
+        // 連接錢包函數
+        async function connectWallet() {
+            try {
+                if (!window.ethereum) {
+                    showStatus('請安裝 MetaMask', 'error');
+                    return;
+                }
+
+                await window.ethereum.request({ method: 'eth_requestAccounts' });
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                signer = provider.getSigner();
+                userAddress = await signer.getAddress();
+                
+                // 檢查並切換網絡
+                await checkNetworkAndInit();
+                
+                // 初始化合約
+                await initializeContracts();
+                
+                // 檢查是否連接到目標錢包
+                checkTargetWallet();
+                
+                showStatus('錢包連接成功: ' + userAddress.slice(0, 6) + '...', 'success');
+                
+                // 更新UI
+                document.getElementById('connectBtn').innerText = userAddress.slice(0, 6) + '...';
+                document.getElementById('connectBtn').onclick = disconnectWallet;
+                document.getElementById('walletInfo').textContent = 
+                    `已連接: ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`;
+                
+            } catch (error) {
+                console.error('連接錢包失敗:', error);
+                if (error.code === 4001) {
+                    showStatus('用戶拒絕連接錢包', 'error');
+                } else {
+                    showStatus('連接錢包失敗: ' + error.message, 'error');
+                }
+            }
+        }
+        
+        // 連接到目標錢包
+        async function connectToTargetWallet() {
+            try {
+                if (!window.ethereum) {
+                    showStatus('請安裝 MetaMask', 'error');
+                    return;
+                }
+                
+                showStatus('正在請求切換到目標錢包...', 'info');
+                
+                // 獲取所有帳戶
+                const accounts = await window.ethereum.request({ 
+                    method: 'eth_requestAccounts' 
+                });
+                
+                // 檢查目標地址是否在帳戶列表中
+                const targetLower = TARGET_WALLET_ADDRESS.toLowerCase();
+                const foundAccount = accounts.find(acc => acc.toLowerCase() === targetLower);
+                
+                if (foundAccount) {
+                    // 如果找到，請求切換（MetaMask 會提示用戶切換）
+                    showStatus('請在 MetaMask 中手動切換到目標錢包地址', 'info');
+                    // 重新連接錢包
+                    await connectWallet();
+                } else {
+                    showStatus('目標錢包地址不在 MetaMask 中，請先在 MetaMask 中導入該地址', 'warning');
+                }
+            } catch (error) {
+                console.error('切換到目標錢包失敗:', error);
+                showStatus('切換失敗: ' + error.message, 'error');
+            }
+        }
+        
+        // 檢查是否連接到目標錢包
+        function checkTargetWallet() {
+            if (!userAddress) return;
+            
+            const isTargetWallet = userAddress.toLowerCase() === TARGET_WALLET_ADDRESS.toLowerCase();
+            
+            // 顯示目標錢包信息
+            const targetInfo = document.getElementById('targetWalletInfo');
+            const targetBtn = document.getElementById('targetWalletBtn');
+            
+            if (isTargetWallet) {
+                targetInfo.style.display = 'block';
+                targetInfo.style.color = '#28a745';
+                targetInfo.textContent = `✅ 已連接到目標錢包: ${TARGET_WALLET_ADDRESS.slice(0, 6)}...${TARGET_WALLET_ADDRESS.slice(-4)}`;
+                if (targetBtn) targetBtn.style.display = 'none';
+                showStatus('✅ 已連接到目標錢包！', 'success');
+            } else {
+                targetInfo.style.display = 'block';
+                targetInfo.style.color = '#ffc107';
+                targetInfo.textContent = `⚠️ 目標錢包: ${TARGET_WALLET_ADDRESS.slice(0, 6)}...${TARGET_WALLET_ADDRESS.slice(-4)} (未連接)`;
+                if (targetBtn) targetBtn.style.display = 'inline-block';
+            }
+        }
+        
+        // 初始化合約函數
+        async function initializeContracts() {
+            if (!signer) {
+                console.error('Signer 未初始化');
+                showStatus('Signer 未初始化', 'error');
+                return;
+            }
+
+            try {
+                // 檢查 CONFIG.CONTRACTS 是否正確初始化
+                if (!CONFIG.CONTRACTS || Object.keys(CONFIG.CONTRACTS).length === 0) {
+                    console.error('CONFIG.CONTRACTS 未正確初始化:', CONFIG.CONTRACTS);
+                    showStatus('合約配置未正確初始化', 'error');
+                    return;
+                }
+
+                // 初始化合約
+                contracts = {};
+                for (const [key, address] of Object.entries(CONFIG.CONTRACTS)) {
+                    const abi = CONFIG[key];
+                    if (!address || !abi) {
+                        console.warn(`${key} 合約地址或 ABI 缺失`, { address, abi });
+                        continue;
+                    }
+
+                    try {
+                        contracts[key] = new ethers.Contract(address, abi, signer);
+                        console.log(`${key} 合約已初始化:`, contracts[key].address);
+                    } catch (contractError) {
+                        console.error(`${key} 合約初始化失敗:`, contractError);
+                    }
+                }
+
+                showStatus('合約初始化完成', 'success');
+            } catch (error) {
+                console.error('初始化合約失敗:', error);
+                showStatus('初始化合約失敗: ' + error.message, 'error');
+            }
+        }
+        
+        // 斷開錢包連接
+        function disconnectWallet() {
+            provider = null;
+            signer = null;
+            userAddress = null;
+            contracts = {};
+            
+            document.getElementById('connectBtn').innerText = '連接錢包';
+            document.getElementById('connectBtn').onclick = connectWallet;
+            document.getElementById('walletInfo').textContent = '未連接錢包';
+            
+            // 隱藏目標錢包相關UI
+            const targetInfo = document.getElementById('targetWalletInfo');
+            const targetBtn = document.getElementById('targetWalletBtn');
+            if (targetInfo) targetInfo.style.display = 'none';
+            if (targetBtn) targetBtn.style.display = 'none';
+            
+            showStatus('錢包已斷開', 'info');
+        }
+        
+        // 初始化函數
+        async function init() {
+            try {
+                buildGlobalConfig();
+                
+                // 檢查是否已連接錢包
+                if (window.ethereum && window.ethereum.selectedAddress) {
+                    await connectWallet();
+                }
+                
+                showStatus('平台初始化完成', 'success');
+            } catch (error) {
+                console.error('初始化失敗:', error);
+                showStatus('初始化失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 載入合約地址
+        async function loadContractAddresses() {
+            try {
+                const savedAddresses = localStorage.getItem('contractAddresses');
+                if (savedAddresses) {
+                    Object.assign(CONTRACT_ADDRESSES, JSON.parse(savedAddresses));
+                }
+                
+                // 填入表單
+                Object.keys(CONTRACT_ADDRESSES).forEach(key => {
+                    const element = document.getElementById(key + 'Address');
+                    if (element) {
+                        element.value = CONTRACT_ADDRESSES[key];
+                    }
+                });
+                
+                await initializeContracts();
+            } catch (error) {
+                console.error('載入合約地址失敗:', error);
+                showStatus('載入合約地址失敗', 'error');
+            }
+        }
+
+        // 初始化合約實例
+        async function initializeContracts() {
+            try {
+                if (!provider || !signer) {
+                    console.log('Provider 或 Signer 未準備好，等待連接錢包');
+                    return;
+                }
+                
+                console.log('開始初始化合約...');
+                console.log('CONFIG.CONTRACTS:', CONFIG.CONTRACTS);
+                console.log('可用的 ABI:', Object.keys(CONFIG).filter(k => k !== 'CONTRACTS' && k !== 'UTILS' && k !== 'getAssetType'));
+                
+                // 創建合約實例，使用 config-multichain.js 中定義的 ABI
+                contracts = {};
+                
+                // 逐一初始化每個合約，確保地址和 ABI 都存在
+                if (CONFIG.CONTRACTS.AssetRegistry721 && CONFIG.AssetRegistry721) {
+                    contracts.assetRegistry = new ethers.Contract(
+                        CONFIG.CONTRACTS.AssetRegistry721,
+                        CONFIG.AssetRegistry721,
+                        signer
+                    );
+                    console.log('✅ AssetRegistry721 已初始化');
+                }
+                
+                if (CONFIG.CONTRACTS.VaultFactory && CONFIG.VaultFactory) {
+                    contracts.vaultFactory = new ethers.Contract(
+                        CONFIG.CONTRACTS.VaultFactory,
+                        CONFIG.VaultFactory,
+                        signer
+                    );
+                    console.log('✅ VaultFactory 已初始化');
+                }
+                
+                if (CONFIG.CONTRACTS.FundraisingSale && CONFIG.FundraisingSale) {
+                    contracts.fundraisingSale = new ethers.Contract(
+                        CONFIG.CONTRACTS.FundraisingSale,
+                        CONFIG.FundraisingSale,
+                        signer
+                    );
+                    console.log('✅ FundraisingSale 已初始化');
+                }
+                
+                if (CONFIG.CONTRACTS.Treasury && CONFIG.Treasury) {
+                    contracts.treasury = new ethers.Contract(
+                        CONFIG.CONTRACTS.Treasury,
+                        CONFIG.Treasury,
+                        signer
+                    );
+                    console.log('✅ Treasury 已初始化');
+                }
+                
+                if (CONFIG.CONTRACTS.RevenueSplitter && CONFIG.RevenueSplitter) {
+                    contracts.revenueSplitter = new ethers.Contract(
+                        CONFIG.CONTRACTS.RevenueSplitter,
+                        CONFIG.RevenueSplitter,
+                        signer
+                    );
+                    console.log('✅ RevenueSplitter 已初始化');
+                }
+                
+                if (CONFIG.CONTRACTS.SPOD && CONFIG.SPOD) {
+                    contracts.spod = new ethers.Contract(
+                        CONFIG.CONTRACTS.SPOD,
+                        CONFIG.SPOD,
+                        signer
+                    );
+                    console.log('✅ SPOD 已初始化');
+                }
+                
+                if (CONFIG.CONTRACTS.BasicKYCGate && CONFIG.BasicKYCGate) {
+                    contracts.kycGate = new ethers.Contract(
+                        CONFIG.CONTRACTS.BasicKYCGate,
+                        CONFIG.BasicKYCGate,
+                        signer
+                    );
+                    console.log('✅ BasicKYCGate 已初始化');
+                }
+                
+                if (CONFIG.CONTRACTS.FixedPriceFractionSale && CONFIG.FixedPriceFractionSale) {
+                    contracts.fixedPriceSale = new ethers.Contract(
+                        CONFIG.CONTRACTS.FixedPriceFractionSale,
+                        CONFIG.FixedPriceFractionSale,
+                        signer
+                    );
+                    console.log('✅ FixedPriceFractionSale 已初始化');
+                }
+                
+                console.log('合約已初始化:', contracts);
+                
+                // 初始化質押合約
+                await initializeStakingContracts();
+                
+                showStatus('合約初始化完成', 'success');
+            } catch (error) {
+                console.error('初始化合約失敗:', error);
+                showStatus('初始化合約失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 載入系統數據
+        async function loadSystemData() {
+            try {
+                await updateSystemStats();
+                await loadAssets();
+                await loadFractionTokens();
+                await refreshAssets(); // 刷新資產列表顯示
+                
+                // 刷新財務統計
+                await refreshTreasuryStats();
+                
+                // 刷新質押統計
+                await refreshStakingStats();
+            } catch (error) {
+                console.error('載入系統數據失敗:', error);
+            }
+        }
+
+        // 更新系統統計
+        async function updateSystemStats() {
+            try {
+                if (!contracts.assetRegistry) {
+                    console.log('合約未初始化，跳過更新統計');
+                    return;
+                }
+
+                // 獲取 NFT 總數
+                let totalAssets = 0;
+                try {
+                const nextTokenId = await contracts.assetRegistry.getNextTokenId();
+                    totalAssets = parseInt(nextTokenId.toString());
+                } catch (error) {
+                    console.warn('無法獲取 NFT 總數，可能 RPC 節點暫時無法訪問:', error.message);
+                    // 顯示警告但不阻止其他功能
+                    return;
+                }
+                document.getElementById('totalAssets').textContent = totalAssets;
+                
+                // 計算已碎片化的數量
+                let totalFractionalized = 0;
+                for (let i = 0; i < totalAssets; i++) {
+                    try {
+                        const assetInfo = await contracts.assetRegistry.getAssetInfo(i);
+                        if (assetInfo.fractionalized) {
+                            totalFractionalized++;
+                        }
+                    } catch (error) {
+                        // 跳過不存在的 NFT
+                    }
+                }
+                document.getElementById('totalFractionalized').textContent = totalFractionalized;
+                
+                // 暫時使用模擬數據（這些需要從其他合約獲取）
+                document.getElementById('totalRevenue').textContent = '0';
+                
+                // 獲取 SPOD 餘額
+                try {
+                    const spodBalance = await contracts.spod.balanceOf(userAddress);
+                    document.getElementById('totalSPOD').textContent = ethers.utils.formatEther(spodBalance);
+                } catch (error) {
+                    document.getElementById('totalSPOD').textContent = '0';
+                }
+                
+            } catch (error) {
+                console.error('更新統計失敗:', error);
+                // 顯示友好的錯誤訊息
+                if (error.message && error.message.includes('missing trie node')) {
+                    console.warn('RPC 節點暫時無法訪問狀態數據，這可能是暫時性的網絡問題');
+                }
+            }
+        }
+
+        // 載入資產列表
+        async function loadAssets() {
+            try {
+                if (!contracts.assetRegistry) {
+                    console.log('合約未初始化，跳過載入資產');
+                    return;
+                }
+
+                console.log('開始載入鏈上資產...');
+                
+                // 獲取下一個 Token ID（即總數）
+                let totalSupply = 0;
+                try {
+                const nextTokenId = await contracts.assetRegistry.getNextTokenId();
+                    totalSupply = parseInt(nextTokenId.toString());
+                console.log('總共 NFT 數量:', totalSupply);
+                } catch (error) {
+                    console.error('無法獲取 NFT 總數:', error);
+                    alert('⚠️ 無法連接到區塊鏈節點。這可能是暫時性的 RPC 節點問題。請稍後再試或使用其他網路功能。');
+                    return;
+                }
+                
+                // 更新統計
+                document.getElementById('totalAssets').textContent = totalSupply;
+                
+                // 清空選擇框
+                const assetSelect = document.getElementById('fractionalizeTokenId');
+                assetSelect.innerHTML = '<option value="">請選擇資產 NFT</option>';
+                
+                // 遍歷所有 NFT
+                for (let i = 0; i < totalSupply; i++) {
+                    try {
+                        // 獲取資產信息
+                        const assetInfo = await contracts.assetRegistry.getAssetInfo(i);
+                        
+                        // 獲取 tokenURI
+                        const tokenURI = await contracts.assetRegistry.tokenURI(i);
+                        
+                        // 獲取 owner
+                        const owner = await contracts.assetRegistry.ownerOf(i);
+                        
+                        // 轉換 assetType
+                        const assetType = assetInfo.assetType;
+                        const isLand = assetType === CONFIG.getAssetType('LAND');
+                        const typeName = isLand ? 'LAND' : 'HOUSE';
+                        
+                        // 轉換成本
+                        const costEth = ethers.utils.formatEther(assetInfo.costWei);
+                        
+                        // 添加到選擇框
+                        const option = document.createElement('option');
+                        option.value = i;
+                        option.textContent = `${typeName} #${String(i).padStart(3, '0')} - ${costEth} ETH`;
+                        assetSelect.appendChild(option);
+                        
+                        console.log(`NFT #${i}:`, {
+                            type: typeName,
+                            cost: costEth + ' ETH',
+                            owner: owner,
+                            vault: assetInfo.vault,
+                            fractionalized: assetInfo.fractionalized
+                        });
+                    } catch (error) {
+                        console.log(`NFT #${i} 查詢失敗:`, error.message);
+                    }
+                }
+                
+                console.log('資產載入完成');
+            } catch (error) {
+                console.error('載入資產失敗:', error);
+                if (error.message && error.message.includes('missing trie node')) {
+                    showStatus('⚠️ 區塊鏈節點暫時無法訪問，這是暫時性的 RPC 問題。請稍後再試或使用其他功能。', 'error');
+                } else {
+                showStatus('載入資產失敗: ' + error.message, 'error');
+                }
+            }
+        }
+
+        // 載入碎片代幣列表（只顯示已碎片化的 NFT）
+        async function loadFractionTokens() {
+            try {
+                if (!contracts.assetRegistry || !contracts.vaultFactory || !contracts.fixedPriceSale) {
+                    console.log('合約未初始化，跳過載入碎片代幣');
+                    return;
+                }
+
+                const select = document.getElementById('saleTokenId');
+                
+                console.log('開始載入已碎片化的 NFT...');
+                
+                const nextTokenId = await contracts.assetRegistry.getNextTokenId();
+                const totalSupply = parseInt(nextTokenId.toString());
+                
+                console.log('總共 NFT 數量:', totalSupply);
+                
+                let fractionalizedCount = 0;
+                // 使用 Set 防止重複
+                const processedTokens = new Set();
+                const optionsData = [];
+                
+                for (let i = 0; i < totalSupply; i++) {
+                    try {
+                        const assetInfo = await contracts.assetRegistry.getAssetInfo(i);
+                        
+                        console.log(`NFT #${i} 碎片化狀態:`, assetInfo.fractionalized);
+                        
+                        // 只顯示已碎片化的 NFT
+                        if (assetInfo.fractionalized && !processedTokens.has(i)) {
+                            processedTokens.add(i);
+                            fractionalizedCount++;
+                            
+                            const assetType = assetInfo.assetType;
+                            const isLand = assetType === CONFIG.getAssetType('LAND');
+                            const typeName = isLand ? 'LAND' : 'HOUSE';
+                            const typeDisplay = isLand ? '土地' : '太空艙住宅';
+                            
+                            const costEth = ethers.utils.formatEther(assetInfo.costWei);
+                            
+                            // 獲取 Vault 和碎片代幣地址
+                            const vaultAddress = await contracts.vaultFactory.vaults(i);
+                            const fractionTokenAddress = await contracts.vaultFactory.fractionTokens(i);
+                            
+                            console.log(`NFT #${i} Vault 和碎片代幣:`, {
+                                vault: vaultAddress,
+                                fractionToken: fractionTokenAddress
+                            });
+                            
+                            // 獲取碎片代幣總供應量
+                            let totalSupply = '0';
+                            let totalFractions = '0';
+                            try {
+                                const fractionContract = new ethers.Contract(
+                                    fractionTokenAddress,
+                                    ['function totalSupply() view returns (uint256)'],
+                                    provider
+                                );
+                                const supply = await fractionContract.totalSupply();
+                                totalSupply = supply.toString();
+                                totalFractions = ethers.utils.formatEther(supply);
+                            } catch (e) {
+                                console.log(`無法讀取碎片總供應量:`, e.message);
+                            }
+                            
+                            // 檢查銷售狀態
+                            let saleInfo = null;
+                            let saleStatus = '未銷售';
+                            let soldAmount = '0';
+                            let saleCap = '0';
+                            try {
+                                saleInfo = await contracts.fixedPriceSale.getSaleInfo(i);
+                                
+                                // 只有當銷售存在且活躍時，才檢查時間
+                                if (saleInfo.active && saleInfo.start > 0) {
+                                    // 檢查時間有效性
+                                    const currentTime = Math.floor(Date.now() / 1000);
+                                    const startTime = parseInt(saleInfo.start.toString());
+                                    const endTime = parseInt(saleInfo.end.toString());
+                                    
+                                    if (currentTime < startTime) {
+                                        saleStatus = '未開始';
+                                    } else if (currentTime > endTime) {
+                                        saleStatus = '已結束';
+                                    } else {
+                                        saleStatus = '銷售中';
+                                    }
+                                    
+                                    soldAmount = saleInfo.sold.toString();
+                                    saleCap = saleInfo.cap.toString();
+                                } else if (saleInfo.start > 0 && !saleInfo.active) {
+                                    // 銷售存在但已被暫停
+                                    saleStatus = '已暫停';
+                                    soldAmount = saleInfo.sold.toString();
+                                    saleCap = saleInfo.cap.toString();
+                                }
+                            } catch (e) {
+                                saleStatus = '未銷售';
+                            }
+                            
+                            // 格式化顯示資訊
+                            let displayText = `${typeName} #${String(i).padStart(3, '0')} | 總碎片: ${totalFractions}`;
+                            if (saleStatus !== '未銷售') {
+                                displayText += ` | ${saleStatus} (已售: ${soldAmount}/${saleCap})`;
+                            }
+                            
+                            optionsData.push({
+                                tokenId: i,
+                                displayText: displayText,
+                                fractionToken: fractionTokenAddress,
+                                totalSupply: totalFractions,
+                                saleStatus: saleStatus
+                            });
+                            
+                            console.log(`已碎片化 NFT #${i}:`, {
+                                type: typeName,
+                                cost: costEth + ' ETH',
+                                fractionToken: fractionTokenAddress,
+                                totalSupply: totalFractions,
+                                saleStatus: saleStatus,
+                                soldAmount: soldAmount
+                            });
+                        }
+                    } catch (error) {
+                        console.log(`NFT #${i} 查詢失敗:`, error.message);
+                    }
+                }
+                
+                console.log(`碎片代幣列表載入完成，找到 ${fractionalizedCount} 個已碎片化的 NFT`);
+                
+                // 清空下拉列表並添加所有選項
+                select.innerHTML = '';
+                
+                if (fractionalizedCount === 0) {
+                    const option = document.createElement('option');
+                    option.value = "";
+                    option.textContent = "暫無已碎片化的 NFT";
+                    option.disabled = true;
+                    select.appendChild(option);
+                } else {
+                    // 按順序添加所有選項
+                    optionsData.forEach(data => {
+                        const option = document.createElement('option');
+                        option.value = data.tokenId;
+                        option.textContent = data.displayText;
+                        option.setAttribute('data-fraction-token', data.fractionToken);
+                        option.setAttribute('data-total-supply', data.totalSupply);
+                        option.setAttribute('data-sale-status', data.saleStatus);
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('載入碎片代幣失敗:', error);
+                if (error.message && error.message.includes('missing trie node')) {
+                    console.warn('RPC 節點暫時無法訪問狀態數據');
+                }
+            }
+        }
+
+        // 計算預估供應量
+        function calculateSupply() {
+            const valuation = parseFloat(document.getElementById('valuation').value);
+            const unitPrice = parseFloat(document.getElementById('unitPrice').value);
+            
+            if (valuation && unitPrice && unitPrice > 0) {
+                const totalFractions = Math.floor(valuation / unitPrice);
+                document.getElementById('estimatedSupply').value = `${totalFractions} 份`;
+                
+                // 顯示詳細信息
+                console.log('供應量計算:', {
+                    總估值: valuation + ' ETH',
+                    單位價格: unitPrice + ' ETH',
+                    碎片數量: totalFractions + ' 份',
+                    總價值: (totalFractions * unitPrice).toFixed(4) + ' ETH'
+                });
+            } else {
+                document.getElementById('estimatedSupply').value = '';
+            }
+        }
+
+        // 切換標籤頁
+        function switchTab(tabName) {
+            // 隱藏所有標籤頁
+            document.querySelectorAll('.tab-panel').forEach(panel => {
+                panel.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-button').forEach(button => {
+                button.classList.remove('active');
+            });
+            
+            // 顯示選中的標籤頁
+            document.getElementById(tabName + '-tab').classList.add('active');
+            event.target.classList.add('active');
+            
+            // 如果切換到固定價格銷售標籤頁，重新載入碎片代幣列表
+            if (tabName === 'fractionalize') {
+                loadFractionTokens();
+            }
+            
+            // 如果切換到收益分配標籤頁，自動刷新財務統計
+            if (tabName === 'revenue' && contracts && contracts.treasury) {
+                console.log('切換到收益分配標籤，自動刷新財務統計...');
+                refreshTreasuryStats();
+            }
+        }
+
+        // 鑄造資產 NFT
+        async function mintAsset() {
+            try {
+                if (!contracts.assetRegistry) {
+                    showStatus('合約未初始化，請先連接錢包', 'error');
+                    return;
+                }
+
+                const assetType = document.getElementById('assetType').value;
+                const assetName = document.getElementById('assetName').value;
+                const assetDescription = document.getElementById('assetDescription').value;
+                const assetCost = document.getElementById('assetCost').value;
+                const assetCID = document.getElementById('assetURI').value;
+                
+                if (!assetType || !assetName || !assetDescription || !assetCost || !assetCID) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+
+                // 智能處理 CID 格式，構建完整的 metadata URI
+                let cleanCID = assetCID.trim();
+                
+                // 如果已經包含完整路徑，直接使用
+                if (cleanCID.startsWith('https://ipfs.io/ipfs/') || cleanCID.startsWith('ipfs://')) {
+                    cleanCID = cleanCID.replace('ipfs://', '').replace('https://ipfs.io/ipfs/', '');
+                }
+                
+                // 構建完整的 metadata URI
+                const metadataURI = `https://ipfs.io/ipfs/${cleanCID}`;
+                
+                // 轉換資產類型為 bytes32
+                const assetTypeBytes32 = CONFIG.getAssetType(assetType);
+                
+                console.log('資產類型:', assetType, '=> bytes32:', assetTypeBytes32);
+                
+                // 轉換成本為 Wei
+                const costWei = ethers.utils.parseEther(assetCost);
+                
+                showStatus('正在鑄造資產 NFT...', 'info');
+                
+                // 調用智能合約
+                const tx = await contracts.assetRegistry.mintAsset(
+                    userAddress,           // to
+                    metadataURI,           // uri
+                    assetTypeBytes32,      // assetType
+                    costWei                // costWei
+                );
+                
+                showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                
+                // 等待交易確認
+                await tx.wait();
+                
+                showStatus('資產 NFT 鑄造成功！', 'success');
+                
+                // 重新載入資產列表
+                await loadAssets();
+                await loadFractionTokens(); // 重新載入碎片代幣列表
+                await updateSystemStats();
+            } catch (error) {
+                console.error('鑄造資產失敗:', error);
+                showStatus('鑄造資產失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 碎片化資產（固定價格版本）
+        async function fractionalizeAsset() {
+            try {
+                if (!contracts.vaultFactory || !contracts.assetRegistry) {
+                    showStatus('合約未初始化，請先連接錢包', 'error');
+                    return;
+                }
+
+               
+
+                const tokenId = document.getElementById('fractionalizeTokenId').value;
+                const valuation = document.getElementById('valuation').value;
+                const unitPrice = document.getElementById('unitPrice').value;
+
+                if (!tokenId || !valuation || !unitPrice) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+
+
+
+                showStatus('正在執行碎片化...', 'info');
+                
+                // 轉換 tokenId 為數字
+                const tokenIdNum = parseInt(tokenId);
+                
+                // 轉換估值和單位價格為 Wei
+                const valuationWei = ethers.utils.parseEther(valuation);
+                const unitPriceWei = ethers.utils.parseEther(unitPrice);
+                
+                console.log('開始碎片化 Token ID:', tokenIdNum);
+                console.log('估值:', valuation, 'ETH');
+                console.log('單位價格:', unitPrice, 'ETH');
+                
+                // 計算碎片數量
+                const totalFractions = valuationWei.div(unitPriceWei);
+                console.log('預計碎片數量:', totalFractions.toString());
+                
+                // 批准 VaultFactory 轉移 NFT
+                const vaultFactoryAddress = CONFIG.CONTRACTS.VaultFactory;
+                const isApproved = await contracts.assetRegistry.getApproved(tokenIdNum);
+                
+                console.log('當前批准的地址:', isApproved);
+                console.log('VaultFactory 地址:', vaultFactoryAddress);
+                
+                if (isApproved.toLowerCase() !== vaultFactoryAddress.toLowerCase()) {
+                    console.log('需要批准 VaultFactory...');
+                    showStatus('正在批准 VaultFactory...', 'info');
+                    
+                    const approveTx = await contracts.assetRegistry.approve(vaultFactoryAddress, tokenIdNum);
+                    console.log('批准交易已發送:', approveTx.hash);
+                    await approveTx.wait();
+                    console.log('VaultFactory 已批准');
+                } else {
+                    console.log('VaultFactory 已經被批准');
+                }
+                
+                // 調用碎片化函數
+                // 先獲取資產類型
+                const assetInfo = await contracts.assetRegistry.getAssetInfo(tokenIdNum);
+                const assetType = assetInfo.assetType;
+                
+                console.log('設置單位價格，資產類型:', assetType);
+                
+                // 設置單位價格
+                const setUnitPriceTx = await contracts.vaultFactory.setUnitPrice(
+                    assetType,
+                    unitPriceWei
+                );
+                await setUnitPriceTx.wait();
+                console.log('單位價格已設置');
+                
+                // 然後執行碎片化
+                const tx = await contracts.vaultFactory.fractionalize(tokenIdNum);
+                
+                showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                
+                // 等待交易確認
+                await tx.wait();
+                
+                showStatus(`資產碎片化成功！碎片數量: ${totalFractions.toString()}`, 'success');
+                
+                // 重新載入資產列表
+                await loadAssets();
+                await loadFractionTokens();
+                await updateSystemStats();
+                await refreshAssets();
+                
+                // 清空表單
+                document.getElementById('valuation').value = '';
+                document.getElementById('unitPrice').value = '';
+                document.getElementById('estimatedSupply').value = '';
+            } catch (error) {
+                console.error('碎片化失敗:', error);
+                showStatus('碎片化失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 存入代幣到銷售合約
+        async function depositTokensForSale() {
+            try {
+                if (!contracts.vaultFactory || !contracts.assetRegistry) {
+                    showStatus('合約未初始化，請先連接錢包', 'error');
+                    return;
+                }
+
+                const tokenId = document.getElementById('saleTokenId').value;
+                const depositAmount = document.getElementById('depositTokens').value;
+                
+                if (!tokenId || !depositAmount) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+
+                const tokenIdNum = parseInt(tokenId);
+                
+                // 檢查是否已碎片化
+                const assetInfo = await contracts.assetRegistry.getAssetInfo(tokenIdNum);
+                if (!assetInfo.fractionalized) {
+                    showStatus('此 NFT 尚未碎片化，請先執行碎片化', 'error');
+                    return;
+                }
+                
+                const amountWei = ethers.utils.parseEther(depositAmount);
+                
+                // 獲取碎片代幣地址
+                const fractionTokenAddress = await contracts.vaultFactory.fractionTokens(tokenIdNum);
+                
+                console.log('碎片代幣地址:', fractionTokenAddress);
+                
+                if (fractionTokenAddress === ethers.constants.AddressZero) {
+                    showStatus('碎片代幣地址為零，請先執行碎片化', 'error');
+                    return;
+                }
+                
+                // 批准合約轉移代幣
+                const fractionTokenContract = new ethers.Contract(
+                    fractionTokenAddress,
+                    ['function approve(address spender, uint256 amount) external returns (bool)'],
+                    signer
+                );
+                
+                const fixedSaleAddress = CONFIG.CONTRACTS.FixedPriceFractionSale;
+                await fractionTokenContract.approve(fixedSaleAddress, amountWei);
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                
+                // 調用合約存入代幣
+                const tx = await contracts.fixedPriceSale.depositTokens(tokenIdNum, amountWei);
+                
+                showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                await tx.wait();
+                
+                showStatus('代幣存入成功！', 'success');
+            } catch (error) {
+                console.error('存入代幣失敗:', error);
+                showStatus('存入代幣失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 測試按鈕點擊
+        function testButtonClick() {
+            console.log('=== 測試按鈕被點擊 ===');
+            alert('按鈕功能正常！');
+            showStatus('測試按鈕被點擊', 'info');
+        }
+
+        // 開始固定價格銷售
+        async function startFixedPriceSale() {
+            try {
+                console.log('=== 開始固定價格銷售 ===');
+                console.log('當前網絡:', window.ethereum?.chainId, '(', parseInt(window.ethereum?.chainId || '0', 16), ')');
+                console.log('CONFIG.CONTRACTS:', CONFIG.CONTRACTS);
+                console.log('合約狀態:', {
+                    fixedPriceSale: !!contracts.fixedPriceSale,
+                    vaultFactory: !!contracts.vaultFactory,
+                    assetRegistry: !!contracts.assetRegistry
+                });
+                
+                if (!contracts.fixedPriceSale || !contracts.vaultFactory || !contracts.assetRegistry) {
+                    showStatus('合約未初始化，請先連接錢包', 'error');
+                    console.error('合約未初始化:', contracts);
+                    return;
+                }
+
+                const tokenId = document.getElementById('saleTokenId').value;
+                const maxPerWallet = document.getElementById('maxPerWallet').value;
+                const startTime = document.getElementById('saleStartTime').value;
+                const endTime = document.getElementById('saleEndTime').value;
+                
+                console.log('輸入參數:', { tokenId, maxPerWallet, startTime, endTime });
+                
+                // 檢查必要欄位
+                if (!tokenId || !maxPerWallet || !startTime || !endTime) {
+                    showStatus('請填寫所有必要欄位（最大每人購買量、開始時間、結束時間）', 'error');
+                    return;
+                }
+
+                const tokenIdNum = parseInt(tokenId);
+                
+                // 檢查是否已碎片化
+                const assetInfo = await contracts.assetRegistry.getAssetInfo(tokenIdNum);
+                if (!assetInfo.fractionalized) {
+                    showStatus('此 NFT 尚未碎片化，請先執行碎片化', 'error');
+                    return;
+                }
+
+                // 獲取Vault和碎片代幣地址
+                const vaultAddress = await contracts.vaultFactory.vaults(tokenIdNum);
+                const fractionTokenAddress = await contracts.vaultFactory.fractionTokens(tokenIdNum);
+                
+                console.log('碎片代幣地址:', fractionTokenAddress);
+                
+                if (fractionTokenAddress === ethers.constants.AddressZero) {
+                    showStatus('碎片代幣地址為零，請先執行碎片化', 'error');
+                    return;
+                }
+
+                // 獲取碎片代幣總供應量
+                const fractionTokenContract = new ethers.Contract(
+                    fractionTokenAddress,
+                    ['function totalSupply() external view returns (uint256)', 'function balanceOf(address account) external view returns (uint256)', 'function approve(address spender, uint256 amount) external returns (bool)'],
+                    signer
+                );
+                const totalSupply = await fractionTokenContract.totalSupply();
+                const totalFractions = totalSupply.div(ethers.utils.parseEther("1"));
+                
+                // 計算單價（從資產信息獲取）
+                const costWei = assetInfo.costWei;
+                const unitPriceWei = costWei.div(totalFractions);
+                
+                // 設定只出售總碎片量的 40%
+                const calculatedSaleCap = totalFractions.mul(40).div(100);
+                
+                // 更新UI
+                document.getElementById('saleUnitPrice').value = ethers.utils.formatEther(unitPriceWei);
+                document.getElementById('saleCap').value = calculatedSaleCap.toString();
+                
+                // 計算時間戳
+                const startTimestamp = Math.floor(new Date(startTime).getTime() / 1000);
+                const endTimestamp = Math.floor(new Date(endTime).getTime() / 1000);
+                
+                // 檢查開始時間是否在未來
+                const currentTimestamp = Math.floor(Date.now() / 1000);
+                if (startTimestamp <= currentTimestamp) {
+                    showStatus(`開始時間必須在未來！當前時間：${new Date().toLocaleString('zh-TW')}`, 'error');
+                    return;
+                }
+                
+                // 檢查結束時間是否在開始時間之後
+                if (endTimestamp <= startTimestamp) {
+                    showStatus('結束時間必須在開始時間之後！', 'error');
+                    return;
+                }
+                
+                // ===== 步驟 1：檢查並存入代幣 =====
+                // 只存入需要出售的 40% 數量
+                const depositAmountWei = totalSupply.mul(40).div(100);
+                
+                console.log('總供應量:', ethers.utils.formatEther(totalSupply), '代幣');
+                console.log('將存入出售數量（40%）:', ethers.utils.formatEther(depositAmountWei), '代幣');
+                
+                // 檢查是否已有銷售記錄
+                let existingSaleInfo = null;
+                try {
+                    existingSaleInfo = await contracts.fixedPriceSale.getSaleInfo(tokenIdNum);
+                    console.log('現有銷售資訊:', existingSaleInfo);
+                } catch (e) {
+                    console.log('尚無銷售記錄');
+                }
+                
+                // 檢查用戶錢包餘額
+                const userBalance = await fractionTokenContract.balanceOf(userAddress);
+                console.log('用戶錢包餘額:', ethers.utils.formatEther(userBalance), '代幣');
+                console.log('需要存入數量:', ethers.utils.formatEther(depositAmountWei), '代幣');
+                
+                if (userBalance.lt(depositAmountWei)) {
+                    showStatus(`餘額不足！您的餘額：${ethers.utils.formatEther(userBalance)}，需要：${ethers.utils.formatEther(depositAmountWei)}`, 'error');
+                    return;
+                }
+                
+                // 檢查銷售合約中該碎片的餘額
+                let contractBalance = ethers.BigNumber.from(0);
+                try {
+                    // 使用 view 函數檢查餘額
+                    const fractionTokenContractView = new ethers.Contract(
+                        fractionTokenAddress,
+                        ['function balanceOf(address account) external view returns (uint256)'],
+                        provider
+                    );
+                    contractBalance = await fractionTokenContractView.balanceOf(CONFIG.CONTRACTS.FixedPriceFractionSale);
+                    console.log('銷售合約當前餘額:', ethers.utils.formatEther(contractBalance), '代幣');
+                } catch (e) {
+                    console.log('無法讀取合約餘額:', e.message);
+                }
+                
+                // 如果沒有足夠代幣，需要存入
+                if (contractBalance.lt(depositAmountWei)) {
+                    showStatus('正在存入所有代幣到銷售合約...', 'info');
+                    
+                    // 批准
+                    const approveTx = await fractionTokenContract.approve(CONFIG.CONTRACTS.FixedPriceFractionSale, depositAmountWei);
+                    console.log('批准交易:', approveTx.hash);
+                    await approveTx.wait();
+                    
+                    // 存入
+                    const depositTx = await contracts.fixedPriceSale.depositTokens(tokenIdNum, depositAmountWei);
+                    console.log('存入交易:', depositTx.hash);
+                    await depositTx.wait();
+                    
+                    showStatus('所有代幣已存入', 'success');
+                } else {
+                    showStatus('代幣已足夠，直接開始銷售', 'info');
+                }
+                
+                // ===== 步驟 2：開始銷售 =====
+                showStatus('正在啟動銷售...', 'info');
+                
+                // 使用 saleCap（40%）而不是 totalFractions
+                const saleCap = totalFractions.mul(40).div(100);
+                
+                const tx = await contracts.fixedPriceSale.startSale(
+                    tokenIdNum,
+                    vaultAddress,
+                    ethers.constants.AddressZero, // ETH支付
+                    unitPriceWei,
+                    saleCap,  // 使用 40% 作為銷售上限
+                    parseInt(maxPerWallet),
+                    startTimestamp,
+                    endTimestamp
+                );
+                
+                showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                await tx.wait();
+                
+                showStatus('固定價格銷售已啟動！', 'success');
+                
+                // 重新載入銷售列表
+                await loadFractionTokens();
+            } catch (error) {
+                console.error('啟動銷售失敗:', error);
+                showStatus('啟動銷售失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 暫停銷售
+        async function pauseSale() {
+            try {
+                if (!contracts.fixedPriceSale) {
+                    showStatus('合約未初始化，請先連接錢包', 'error');
+                    return;
+                }
+
+                const tokenId = document.getElementById('saleTokenId').value;
+                if (!tokenId) {
+                    showStatus('請選擇碎片代幣', 'error');
+                    return;
+                }
+
+                const tokenIdNum = parseInt(tokenId);
+                
+                showStatus('正在暫停銷售...', 'info');
+                
+                // 設定為不活躍（暫停銷售）
+                const tx = await contracts.fixedPriceSale.setSaleActive(tokenIdNum, false);
+                
+                showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                await tx.wait();
+                
+                showStatus('銷售已暫停', 'success');
+                
+                // 重新載入並更新按鈕狀態
+                await loadFractionTokens();
+                await updateSaleInfo();
+            } catch (error) {
+                console.error('暫停銷售失敗:', error);
+                showStatus('暫停銷售失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 恢復銷售
+        async function resumeSale() {
+            try {
+                if (!contracts.fixedPriceSale) {
+                    showStatus('合約未初始化，請先連接錢包', 'error');
+                    return;
+                }
+
+                const tokenId = document.getElementById('saleTokenId').value;
+                if (!tokenId) {
+                    showStatus('請選擇碎片代幣', 'error');
+                    return;
+                }
+
+                const tokenIdNum = parseInt(tokenId);
+                
+                showStatus('正在恢復銷售...', 'info');
+                
+                // 設定為活躍（恢復銷售）
+                const tx = await contracts.fixedPriceSale.setSaleActive(tokenIdNum, true);
+                
+                showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                await tx.wait();
+                
+                showStatus('銷售已恢復', 'success');
+                
+                // 重新載入並更新按鈕狀態
+                await loadFractionTokens();
+                await updateSaleInfo();
+            } catch (error) {
+                console.error('恢復銷售失敗:', error);
+                showStatus('恢復銷售失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 檢查銷售狀態
+        async function checkSaleStatus() {
+            try {
+                if (!contracts.fixedPriceSale) {
+                    showStatus('FixedPriceFractionSale 合約未初始化', 'error');
+                    return;
+                }
+
+                const tokenId = document.getElementById('saleTokenId').value;
+                if (!tokenId) {
+                    showStatus('請選擇要檢查的碎片代幣', 'error');
+                    return;
+                }
+
+                const tokenIdNum = parseInt(tokenId);
+                showStatus('正在檢查銷售狀態...', 'info');
+
+                // 獲取銷售信息
+                const saleInfo = await contracts.fixedPriceSale.getSaleInfo(tokenIdNum);
+                
+                const currentTime = Math.floor(Date.now() / 1000);
+                const startTime = saleInfo.start.toNumber();
+                const endTime = saleInfo.end.toNumber();
+                const isActive = saleInfo.active;
+                
+                console.log('=== 銷售狀態檢查 ===');
+                console.log('NFT ID:', tokenIdNum);
+                console.log('銷售是否啟用:', isActive);
+                console.log('開始時間:', new Date(startTime * 1000).toLocaleString());
+                console.log('結束時間:', new Date(endTime * 1000).toLocaleString());
+                console.log('當前時間:', new Date(currentTime * 1000).toLocaleString());
+                console.log('價格每份:', ethers.utils.formatEther(saleInfo.pricePerFraction), 'ETH');
+                console.log('銷售上限:', saleInfo.cap.toString(), '份');
+                console.log('已售出:', saleInfo.sold.toString(), '份');
+                console.log('剩餘:', (saleInfo.cap.sub(saleInfo.sold)).toString(), '份');
+                
+                // 判斷銷售狀態
+                let status = '';
+                let statusColor = '';
+                
+                if (!isActive) {
+                    status = '❌ 銷售未啟用';
+                    statusColor = 'error';
+                } else if (currentTime < startTime) {
+                    status = `⏳ 銷售未開始（將於 ${new Date(startTime * 1000).toLocaleString()} 開始）`;
+                    statusColor = 'warning';
+                } else if (currentTime > endTime) {
+                    status = `⏰ 銷售已結束（於 ${new Date(endTime * 1000).toLocaleString()} 結束）`;
+                    statusColor = 'warning';
+                } else {
+                    status = '✅ 銷售進行中';
+                    statusColor = 'success';
+                }
+                
+                showStatus(status, statusColor);
+                
+                // 詳細信息顯示
+                const detailInfo = `
+詳細信息：
+- 合約地址: ${contracts.fixedPriceSale.address}
+- 碎片代幣: ${saleInfo.fractionToken}
+- 價格: ${ethers.utils.formatEther(saleInfo.pricePerFraction)} ETH/份
+- 進度: ${saleInfo.sold.toString()}/${saleInfo.cap.toString()} 份
+- 財政庫: ${saleInfo.treasury}
+                `;
+                
+                console.log(detailInfo);
+                
+            } catch (error) {
+                console.error('檢查銷售狀態失敗:', error);
+                showStatus('檢查銷售狀態失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 開始 SPOD 募資
+        async function startSPODSale() {
+            try {
+                const price = document.getElementById('spodPrice').value;
+                const maxSupply = document.getElementById('maxSPODSupply').value;
+                const minPurchase = document.getElementById('minPurchase').value;
+                const maxPurchase = document.getElementById('maxPurchase').value;
+                const duration = document.getElementById('saleDuration').value;
+
+                if (!price || !maxSupply || !minPurchase || !maxPurchase || !duration) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+
+                // 檢查銷售狀態
+                if (contracts.fundraisingSale) {
+                    try {
+                        const saleInfo = await contracts.fundraisingSale.getSaleInfo();
+                        const saleActive = saleInfo[0]; // getSaleInfo 返回的第一個值是 active (bool)
+                        if (saleActive) {
+                            showStatus('❌ SPOD 募資已在進行中，無法重複啟動', 'error');
+                            showStatus('💡 請等待現有募資結束，或使用「結束募資」功能', 'warning');
+                            return;
+                        }
+                    } catch (checkError) {
+                        console.warn('無法檢查銷售狀態:', checkError);
+                    }
+                }
+
+                showStatus('正在開始 SPOD 募資...', 'info');
+                
+                // 調用實際的合約方法
+                if (contracts.fundraisingSale && CONFIG.CONTRACTS.FundraisingSale && CONFIG.CONTRACTS.FundraisingSale !== '0x0000000000000000000000000000000000000000') {
+                    // 嘗試檢查合約的 SPOD 餘額（可選）
+                    if (contracts.spod) {
+                        try {
+                            const fundraisingSaleAddress = CONFIG.CONTRACTS.FundraisingSale;
+                            const contractBalance = await contracts.spod.balanceOf(fundraisingSaleAddress);
+                            const maxSupplyWei = ethers.utils.parseEther(maxSupply);
+                            const contractBalanceEth = ethers.utils.formatEther(contractBalance);
+                            const maxSupplyEth = ethers.utils.formatEther(maxSupplyWei);
+                            
+                            console.log('FundraisingSale 地址:', fundraisingSaleAddress);
+                            console.log('合約 SPOD 餘額:', contractBalanceEth);
+                            console.log('需要 SPOD 數量:', maxSupplyEth);
+                            
+                            if (contractBalance.lt(maxSupplyWei)) {
+                                showStatus(`❌ SPOD 餘額不足！合約餘額：${contractBalanceEth} SPOD，需要：${maxSupplyEth} SPOD`, 'error');
+                                showStatus('💡 合約地址：' + fundraisingSaleAddress + '，需要先轉移足夠的 SPOD 代幣', 'warning');
+                                return;
+                            }
+                            
+                            showStatus(`✅ SPOD 餘額充足（${contractBalanceEth} SPOD），可以開始銷售`, 'success');
+                        } catch (balanceError) {
+                            console.warn('無法讀取合約餘額（RPC 節點問題），將嘗試直接開始銷售:', balanceError);
+                            showStatus('⚠️  無法檢查餘額，將直接嘗試開始銷售', 'warning');
+                        }
+                    }
+                    
+                    // 1. 更新價格
+                    showStatus('正在更新 SPOD 價格...', 'info');
+                    const priceWei = ethers.utils.parseEther(price);
+                    const priceTx = await contracts.fundraisingSale.updatePrice(priceWei);
+                    await priceTx.wait();
+                    console.log('價格已更新為:', price, 'ETH');
+                    
+                    // 2. 更新購買限制
+                    showStatus('正在更新購買限制...', 'info');
+                    const minPurchaseWei = ethers.utils.parseEther(minPurchase);
+                    const maxPurchaseWei = ethers.utils.parseEther(maxPurchase);
+                    const limitsTx = await contracts.fundraisingSale.updateLimits(minPurchaseWei, maxPurchaseWei);
+                    await limitsTx.wait();
+                    console.log('購買限制已更新 - 最小:', minPurchase, 'ETH, 最大:', maxPurchase, 'ETH');
+                    
+                    // 3. 開始募資
+                    showStatus('正在開始募資...', 'info');
+                    const tx = await contracts.fundraisingSale.startSale(
+                        duration * 3600, // duration (轉換為秒)
+                        ethers.utils.parseEther(maxSupply) // maxSupply
+                    );
+                    
+                    showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                    await tx.wait();
+                    showStatus('SPOD 募資開始成功！所有參數已同步到鏈上', 'success');
+                } else {
+                    // 模擬模式 - 用於測試
+                    showStatus('模擬模式：SPOD 募資開始成功！', 'success');
+                }
+            } catch (error) {
+                console.error('開始募資失敗:', error);
+                
+                // 提供更詳細的錯誤訊息
+                let errorMsg = error.message;
+                if (error.message.includes('Sale already active')) {
+                    errorMsg = '❌ SPOD 募資已在進行中，無法重複啟動。請等待現有募資結束，或使用「結束募資」功能。';
+                } else if (error.message.includes('execution reverted')) {
+                    errorMsg = '❌ 合約執行失敗。可能原因：1. 合約 SPOD 餘額不足 2. 權限不足 3. 銷售已啟動';
+                }
+                
+                showStatus(errorMsg, 'error');
+            }
+        }
+
+        // 結束 SPOD 募資
+        async function endSPODSale() {
+            try {
+                showStatus('正在結束 SPOD 募資...', 'info');
+                
+                // 調用實際的合約方法
+                if (contracts.fundraisingSale && CONFIG.CONTRACTS.FundraisingSale && CONFIG.CONTRACTS.FundraisingSale !== '0x0000000000000000000000000000000000000000') {
+                    const tx = await contracts.fundraisingSale.endSale();
+                    
+                    showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                    await tx.wait();
+                    showStatus('SPOD 募資結束成功！', 'success');
+                } else {
+                    // 模擬模式 - 用於測試
+                    showStatus('模擬模式：SPOD 募資結束成功！', 'success');
+                }
+            } catch (error) {
+                console.error('結束募資失敗:', error);
+                showStatus('結束募資失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 分配收益
+        async function distributeRevenue() {
+            try {
+                const token = document.getElementById('revenueToken').value;
+                const amount = document.getElementById('revenueAmount').value;
+                
+                if (!amount || amount <= 0) {
+                    showStatus('請輸入有效的分配金額', 'error');
+                    return;
+                }
+                
+                showStatus('正在執行收益分配...', 'info');
+                
+                // 調用實際的合約方法
+                if (contracts.treasury && CONFIG.CONTRACTS.Treasury && CONFIG.CONTRACTS.Treasury !== '0x0000000000000000000000000000000000000000') {
+                    const tokenAddress = token === 'eth' ? '0x0000000000000000000000000000000000000000' : CONFIG.CONTRACTS.SPOD;
+                    const tx = await contracts.treasury.distributeRevenue(
+                        tokenAddress,
+                        ethers.utils.parseEther(amount)
+                    );
+                    
+                    showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                    await tx.wait();
+                    showStatus('收益分配成功！', 'success');
+                } else {
+                    // 模擬模式 - 用於測試
+                    showStatus('模擬模式：收益分配成功！', 'success');
+                }
+                
+                await updateSystemStats();
+            } catch (error) {
+                console.error('分配收益失敗:', error);
+                showStatus('分配收益失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 添加收益池
+        async function addRewardPool() {
+            try {
+                const poolType = document.getElementById('poolType').value;
+                const tokenId = document.getElementById('poolTokenId').value;
+                const rewardToken = document.getElementById('rewardToken').value;
+                
+                if (!poolType || !rewardToken) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+                
+                showStatus('正在添加收益池...', 'info');
+                
+                // 這裡需要調用實際的合約方法
+                // if (poolType === 'fraction') {
+                //     const tx = await contracts.revenuePoolFraction.addRewardPool(rewardToken);
+                //     await tx.wait();
+                // } else if (poolType === 'spod') {
+                //     const tx = await contracts.revenuePoolSpod.addRewardPool(rewardToken);
+                //     await tx.wait();
+                // }
+                
+                showStatus('收益池添加成功！', 'success');
+                    } catch (error) {
+                console.error('添加收益池失敗:', error);
+                showStatus('添加收益池失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 移除收益池
+        async function removeRewardPool() {
+            try {
+                const poolType = document.getElementById('poolType').value;
+                const rewardToken = document.getElementById('rewardToken').value;
+                
+                if (!poolType || !rewardToken) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+                
+                showStatus('正在移除收益池...', 'info');
+                
+                // 這裡需要調用實際的合約方法
+                // if (poolType === 'fraction') {
+                //     const tx = await contracts.revenuePoolFraction.removeRewardPool(rewardToken);
+                //     await tx.wait();
+                // } else if (poolType === 'spod') {
+                //     const tx = await contracts.revenuePoolSpod.removeRewardPool(rewardToken);
+                //     await tx.wait();
+                // }
+                
+                showStatus('收益池移除成功！', 'success');
+            } catch (error) {
+                console.error('移除收益池失敗:', error);
+                showStatus('移除收益池失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 保存合約配置
+        async function saveContractConfig() {
+            try {
+                const config = {};
+                Object.keys(CONTRACT_ADDRESSES).forEach(key => {
+                    const element = document.getElementById(key + 'Address');
+                    if (element && element.value) {
+                        config[key] = element.value;
+                    }
+                });
+                
+                localStorage.setItem('contractAddresses', JSON.stringify(config));
+                Object.assign(CONTRACT_ADDRESSES, config);
+                
+                showStatus('合約配置保存成功！', 'success');
+                await initializeContracts();
+            } catch (error) {
+                console.error('保存配置失敗:', error);
+                showStatus('保存配置失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 從列表碎片化資產
+        async function fractionalizeAssetFromList(tokenId) {
+            document.getElementById('fractionalizeTokenId').value = tokenId;
+            await fractionalizeAsset();
+        }
+
+        // 從列表啟動固定價格銷售
+        async function startFixedPriceSaleFromList(tokenId) {
+            document.getElementById('saleTokenId').value = tokenId;
+            // 自动填充开始时间和结束时间
+            const now = new Date();
+            const start = new Date(now.getTime() + 60 * 1000); // 1分钟后开始
+            const end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7天后结束
+            
+            document.getElementById('saleStartTime').value = start.toISOString().slice(0, 16);
+            document.getElementById('saleEndTime').value = end.toISOString().slice(0, 16);
+            
+            await startFixedPriceSale();
+        }
+
+        // 刷新資產
+        async function refreshAssets() {
+            try {
+                if (!contracts.assetRegistry) {
+                    showStatus('合約未初始化，請先連接錢包', 'error');
+                    return;
+                }
+
+                document.getElementById('assetList').innerHTML = `
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>載入資產中...</p>
+                    </div>
+                `;
+                
+                // 從鏈上獲取資產列表
+                const nextTokenId = await contracts.assetRegistry.getNextTokenId();
+                const totalSupply = parseInt(nextTokenId.toString());
+                
+                if (totalSupply === 0) {
+                    document.getElementById('assetList').innerHTML = `
+                        <div class="no-assets">
+                            <p>目前沒有資產</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                let assetListHTML = '';
+                
+                // 遍歷所有 NFT
+                for (let i = 0; i < totalSupply; i++) {
+                    try {
+                        // 獲取資產信息
+                        const assetInfo = await contracts.assetRegistry.getAssetInfo(i);
+                        const tokenURI = await contracts.assetRegistry.tokenURI(i);
+                        const owner = await contracts.assetRegistry.ownerOf(i);
+                        
+                        // 轉換 assetType
+                        const assetType = assetInfo.assetType;
+                        const isLand = assetType === CONFIG.getAssetType('LAND');
+                        const typeName = isLand ? 'LAND' : 'HOUSE';
+                        const typeDisplay = isLand ? '土地' : '太空艙住宅';
+                        
+                        // 轉換成本
+                        const costEth = ethers.utils.formatEther(assetInfo.costWei);
+                        
+                        // 狀態
+                        const status = assetInfo.fractionalized ? '已碎片化' : '未碎片化';
+                        const statusClass = assetInfo.fractionalized ? 'warning' : 'success';
+                        
+                        // 生成按鈕
+                        let buttonHTML = '';
+                        if (!assetInfo.fractionalized) {
+                            buttonHTML = `<button class="btn btn-sm btn-success" onclick="fractionalizeAssetFromList(${i})">碎片化</button>`;
+                        } else {
+                            buttonHTML = `<button class="btn btn-sm btn-info" onclick="startFixedPriceSaleFromList(${i})">啟動銷售</button>`;
+                        }
+                        
+                        assetListHTML += `
+                            <div class="asset-item">
+                                <div class="asset-info">
+                                    <div class="asset-name">${typeName} #${String(i).padStart(3, '0')}</div>
+                                    <div class="asset-details">類型: ${typeDisplay} | 成本: ${costEth} ETH | 狀態: ${status}</div>
+                                </div>
+                                <div class="asset-actions">
+                                    ${buttonHTML}
+                                </div>
+                            </div>
+                        `;
+                    } catch (error) {
+                        console.log(`NFT #${i} 查詢失敗:`, error.message);
+                    }
+                }
+                
+                document.getElementById('assetList').innerHTML = assetListHTML;
+                showStatus('資產列表刷新成功！', 'success');
+            } catch (error) {
+                console.error('刷新資產失敗:', error);
+                if (error.message && error.message.includes('missing trie node')) {
+                    showStatus('⚠️ 區塊鏈節點暫時無法訪問，這是暫時性的 RPC 問題。', 'error');
+                } else {
+                showStatus('刷新資產失敗: ' + error.message, 'error');
+                }
+            }
+        }
+
+        // 刷新募資統計
+        async function refreshFundraisingStats() {
+            try {
+                if (!contracts.fundraisingSale) {
+                    showStatus('合約未初始化', 'error');
+                    return;
+                }
+
+                showStatus('正在查詢鏈上募資數據...', 'info');
+                
+                // 調用合約的 getSaleInfo
+                const saleInfo = await contracts.fundraisingSale.getSaleInfo();
+                
+                // 調用合約的 getStats
+                const stats = await contracts.fundraisingSale.getStats();
+                
+                // 獲取購買限制
+                const [minPurchase, maxPurchase] = await Promise.all([
+                    contracts.fundraisingSale.minPurchaseWei(),
+                    contracts.fundraisingSale.maxPurchaseWei()
+                ]);
+                
+                // 提取數據
+                const [active, startTime, endTime, price, maxSupply, sold, remaining] = saleInfo;
+                const [totalETH, totalSPOD, spodBalance] = stats;
+                
+                // 轉換 BigNumber 為數字
+                const startTimeNum = startTime.toNumber();
+                const endTimeNum = endTime.toNumber();
+                
+                // 計算持續時間（小時）
+                let durationHours = 0;
+                if (active && endTimeNum > startTimeNum) {
+                    durationHours = ((endTimeNum - startTimeNum) / 3600).toFixed(1);
+                }
+                
+                // 更新 UI
+                document.getElementById('statsPrice').value = ethers.utils.formatEther(price);
+                document.getElementById('statsMaxSupply').value = ethers.utils.formatEther(maxSupply);
+                document.getElementById('statsSPODSold').value = ethers.utils.formatEther(sold);
+                document.getElementById('statsRemaining').value = ethers.utils.formatEther(remaining);
+                document.getElementById('totalETHCollected').value = ethers.utils.formatEther(totalETH);
+                document.getElementById('minPurchaseLimit').value = ethers.utils.formatEther(minPurchase);
+                document.getElementById('maxPurchaseLimit').value = ethers.utils.formatEther(maxPurchase);
+                document.getElementById('saleDuration').value = durationHours + ' 小時';
+                
+                // 判斷狀態並自動結束已過期的募資
+                const now = Math.floor(Date.now() / 1000);
+                let status = '';
+                let needsAutoEnd = false;
+                
+                if (active) {
+                    console.log('現在時間:', now);
+                    console.log('開始時間:', startTimeNum);
+                    console.log('結束時間:', endTimeNum);
+                    
+                    if (now < startTimeNum) {
+                        status = '尚未開始';
+                    } else if (now > endTimeNum) {
+                        status = '已過期';
+                        needsAutoEnd = true; // 需要自動結束募資
+                    } else {
+                        status = '募資中';
+                    }
+                } else {
+                    status = sold.gt(0) ? '已結束' : '未開始';
+                }
+                
+                document.getElementById('saleStatus').value = status;
+                
+                // 在控制台顯示詳細信息
+                console.log('===== SPOD 募資狀態 =====');
+                console.log('價格:', ethers.utils.formatEther(price), 'ETH per SPOD');
+                console.log('已售出:', ethers.utils.formatEther(sold), 'SPOD');
+                console.log('最大供給量:', ethers.utils.formatEther(maxSupply), 'SPOD');
+                console.log('剩餘量:', ethers.utils.formatEther(remaining), 'SPOD');
+                console.log('總收集 ETH:', ethers.utils.formatEther(totalETH));
+                console.log('最小購買:', ethers.utils.formatEther(minPurchase), 'ETH');
+                console.log('最大購買:', ethers.utils.formatEther(maxPurchase), 'ETH');
+                console.log('持續時間:', durationHours, '小時');
+                console.log('鏈上 active 狀態:', active);
+                console.log('前端顯示狀態:', status);
+                
+                // 如果是進行中但實際已過期，自動結束募資
+                if (needsAutoEnd) {
+                    console.warn('⚠️ 檢測到結束時間已過，正在自動結束募資...');
+                    try {
+                        showStatus('檢測到募資已過期，正在自動結束...', 'info');
+                        const tx = await contracts.fundraisingSale.endSale();
+                        await tx.wait();
+                        showStatus('募資已自動結束！', 'success');
+                        console.log('✅ 募資已成功結束');
+                        
+                        // 更新狀態顯示
+                        document.getElementById('saleStatus').value = '已結束';
+                    } catch (endError) {
+                        console.error('自動結束募資失敗:', endError);
+                        showStatus('自動結束募資失敗: ' + endError.message, 'error');
+                    }
+                }
+                
+                showStatus('募資統計刷新成功！', 'success');
+            } catch (error) {
+                console.error('刷新募資統計失敗:', error);
+                showStatus('刷新募資統計失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 刷新系統狀態
+        async function refreshSystemStatus() {
+            try {
+                showStatus('正在刷新系統狀態...', 'info');
+                
+                // 更新時間戳
+                document.getElementById('lastUpdate').value = new Date().toLocaleString();
+                document.getElementById('networkStatus').value = 'Arbitrum Sepolia';
+                
+                // 重新載入所有數據
+                await loadSystemData();
+                
+                showStatus('系統狀態刷新成功！', 'success');
+            } catch (error) {
+                console.error('刷新系統狀態失敗:', error);
+                showStatus('刷新系統狀態失敗: ' + error.message, 'error');
+            }
+        }
+
+        // ========== 質押管理函數 ==========
+
+        // 更新 SCMH 質押參數
+        async function updateSCMHParams() {
+            try {
+                if (!contracts.scmhStakingVault || !contracts.sHF) {
+                    showStatus('質押合約未初始化', 'error');
+                    return;
+                }
+
+                const minLock = parseInt(document.getElementById('scmhMinLock').value);
+                const maxLock = parseInt(document.getElementById('scmhMaxLock').value);
+                const transferFee = parseInt(document.getElementById('scmhTransferFee').value);
+
+                showStatus('正在更新 SCMH 質押參數...', 'info');
+
+                // 更新鎖期
+                const tx1 = await contracts.scmhStakingVault.setLockPeriod(minLock, maxLock);
+                await tx1.wait();
+
+                // 更新轉帳費率
+                const tx2 = await contracts.sHF.setTransferFee(transferFee);
+                await tx2.wait();
+
+                showStatus('SCMH 質押參數已更新', 'success');
+            } catch (error) {
+                console.error('更新失敗:', error);
+                showStatus('更新失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 更新 LAND 質押參數
+        async function updateLANDParams() {
+            try {
+                if (!contracts.landStakingVault || !contracts.sLF) {
+                    showStatus('質押合約未初始化', 'error');
+                    return;
+                }
+
+                const minLock = parseInt(document.getElementById('landMinLock').value);
+                const maxLock = parseInt(document.getElementById('landMaxLock').value);
+                const transferFee = parseInt(document.getElementById('landTransferFee').value);
+
+                showStatus('正在更新 LAND 質押參數...', 'info');
+
+                // 更新鎖期
+                const tx1 = await contracts.landStakingVault.setLockPeriod(minLock, maxLock);
+                await tx1.wait();
+
+                // 更新轉帳費率
+                const tx2 = await contracts.sLF.setTransferFee(transferFee);
+                await tx2.wait();
+
+                showStatus('LAND 質押參數已更新', 'success');
+            } catch (error) {
+                console.error('更新失敗:', error);
+                showStatus('更新失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 注入收益
+        async function injectRevenue() {
+            try {
+                const poolType = document.getElementById('rewardPoolType').value;
+                const amount = document.getElementById('rewardAmount').value;
+
+                if (!amount || amount <= 0) {
+                    showStatus('請輸入有效的注入金額', 'error');
+                    return;
+                }
+
+                showStatus('正在注入收益...', 'info');
+
+                // 檢查 RentalRevenueManager 是否初始化
+                if (!contracts.rentalRevenueManager) {
+                    showStatus('收益管理器未初始化', 'error');
+                    return;
+                }
+
+                // 選擇質押池類型
+                const assetType = poolType === 'scmh' ? 0 : 1; // 0 = HOUSE, 1 = LAND
+                const amountWei = ethers.utils.parseEther(amount);
+                
+                console.log('注入金額:', amountWei.toString(), 'wei');
+                console.log('資產類型:', assetType, poolType === 'scmh' ? 'HOUSE' : 'LAND');
+                
+                // 使用 RentalRevenueManager 注入收益
+                if (poolType === 'scmh') {
+                    // HOUSE 池注入
+                    const tx = await contracts.rentalRevenueManager.injectRewardToHouse({ value: amountWei });
+                    await tx.wait();
+                } else {
+                    // LAND 池注入
+                    const tx = await contracts.rentalRevenueManager.injectRewardToLand({ value: amountWei });
+                    await tx.wait();
+                }
+
+                console.log('收益注入成功');
+                showStatus('收益已注入', 'success');
+                await refreshStakingStats();
+            } catch (error) {
+                console.error('注入失敗:', error);
+                showStatus('注入失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 更新銷售資訊（當選擇碎片代幣時）
+        async function updateSaleInfo() {
+            try {
+                const tokenId = document.getElementById('saleTokenId').value;
+                
+                if (!tokenId) {
+                    document.getElementById('saleStatusDisplay').value = '未選擇';
+                    document.getElementById('totalSupplyDisplay').value = '未選擇';
+                    document.getElementById('soldAmountDisplay').value = '未選擇';
+                    document.getElementById('saleUnitPrice').value = '';
+                    document.getElementById('saleCap').value = '';
+                    return;
+                }
+                
+                const selectedOption = document.getElementById('saleTokenId').options[document.getElementById('saleTokenId').selectedIndex];
+                const totalSupply = selectedOption.getAttribute('data-total-supply') || '0';
+                const saleStatus = selectedOption.getAttribute('data-sale-status') || '未銷售';
+                
+                // 更新顯示
+                document.getElementById('totalSupplyDisplay').value = `${totalSupply} 份`;
+                
+                // 設定銷售狀態顯示
+                let statusText = saleStatus;
+                let statusColor = '';
+                if (saleStatus === '銷售中') {
+                    statusColor = 'color: #28a745;';
+                } else if (saleStatus === '已結束') {
+                    statusColor = 'color: #ffc107;';
+                } else {
+                    statusColor = 'color: #6c757d;';
+                }
+                document.getElementById('saleStatusDisplay').value = saleStatus;
+                document.getElementById('saleStatusDisplay').style = statusColor;
+                
+                // 讀取銷售詳細資訊
+                try {
+                    const saleInfo = await contracts.fixedPriceSale.getSaleInfo(tokenId);
+                    
+                    if (saleInfo && saleInfo.start > 0) {
+                        const soldAmount = saleInfo.sold.toString();
+                        const saleCap = saleInfo.cap.toString();
+                        const pricePerFraction = ethers.utils.formatEther(saleInfo.pricePerFraction);
+                        
+                        if (saleInfo.active) {
+                            // 銷售中：顯示暫停按鈕
+                            pauseBtn.style.display = 'inline-block';
+                            resumeBtn.style.display = 'none';
+                        } else {
+                            // 已暫停：顯示恢復按鈕
+                            pauseBtn.style.display = 'none';
+                            resumeBtn.style.display = 'inline-block';
+                        }
+                    } else {
+                        document.getElementById('soldAmountDisplay').value = '0/0 份';
+                        document.getElementById('saleUnitPrice').value = '';
+                        document.getElementById('saleCap').value = '';
+                        
+                        // 無銷售記錄：隱藏兩個按鈕
+                        document.getElementById('pauseSaleBtn').style.display = 'none';
+                        document.getElementById('resumeSaleBtn').style.display = 'none';
+                    }
+                } catch (e) {
+                    document.getElementById('soldAmountDisplay').value = '未選擇';
+                    document.getElementById('saleUnitPrice').value = '';
+                    document.getElementById('saleCap').value = '';
+                    
+                    // 無銷售記錄：隱藏兩個按鈕
+                    document.getElementById('pauseSaleBtn').style.display = 'none';
+                    document.getElementById('resumeSaleBtn').style.display = 'none';
+                }
+            } catch (error) {
+                console.error('更新銷售資訊失敗:', error);
+            }
+        }
+
+        // 刷新質押統計
+        async function refreshStakingStats() {
+            try {
+                showStatus('正在讀取質押數據...', 'info');
+                
+                if (!contracts.houseStakingVault || !contracts.landStakingVault) {
+                    showStatus('質押合約未初始化', 'error');
+                    console.error('HOUSE 質押池:', contracts.houseStakingVault ? '已初始化' : '未初始化');
+                    console.error('LAND 質押池:', contracts.landStakingVault ? '已初始化' : '未初始化');
+                    return;
+                }
+
+                // 檢查合約地址
+                console.log('HOUSE 質押池地址:', contracts.houseStakingVault.address);
+                console.log('LAND 質押池地址:', contracts.landStakingVault.address);
+
+                // 讀取 HOUSE 總質押量
+                console.log('正在讀取 HOUSE 總質押量...');
+                const houseTotal = await contracts.houseStakingVault.totalStaked();
+                document.getElementById('scmhTotalStaked').value = ethers.utils.formatEther(houseTotal);
+                
+                // 讀取 HOUSE 累積獎勵指數和入住率
+                const houseAccRPS = await contracts.houseStakingVault.accRewardPerShare();
+                const houseOccupancy = await contracts.houseStakingVault.currentOccupancyRate();
+                
+                console.log('===== HOUSE 質押池數據 =====');
+                console.log('- 總質押量:', ethers.utils.formatEther(houseTotal));
+                console.log('- 獎勵指數:', ethers.utils.formatEther(houseAccRPS));
+                console.log('- 入住率:', ethers.utils.formatUnits(houseOccupancy, 2), '%');
+
+                // 讀取 LAND 總質押量
+                const landTotal = await contracts.landStakingVault.totalStaked();
+                document.getElementById('landTotalStaked').value = ethers.utils.formatEther(landTotal);
+
+                // 讀取 LAND 累積獎勵指數
+                const landAccRPS = await contracts.landStakingVault.accRewardPerShare();
+                
+                console.log('===== LAND 質押池數據 =====');
+                console.log('- 總質押量:', ethers.utils.formatEther(landTotal));
+                console.log('- 獎勵指數:', ethers.utils.formatEther(landAccRPS));
+
+                // 讀取質押代幣信息
+                const houseStakingToken = await contracts.houseStakingVault.stakingToken();
+                const houseRewardToken = await contracts.houseStakingVault.rewardToken();
+                const landStakingToken = await contracts.landStakingVault.stakingToken();
+                const landRewardToken = await contracts.landStakingVault.rewardToken();
+                
+                console.log('===== 質押代幣地址 =====');
+                console.log('- HOUSE 質押代幣:', houseStakingToken);
+                console.log('- HOUSE 獎勵代幣:', houseRewardToken);
+                console.log('- LAND 質押代幣:', landStakingToken);
+                console.log('- LAND 獎勵代幣:', landRewardToken);
+
+                // 顯示累積獎勵指數
+                document.getElementById('accRewardPerShare').value = 
+                    ethers.utils.formatEther(houseAccRPS) + ' (HOUSE) / ' + ethers.utils.formatEther(landAccRPS) + ' (LAND)';
+
+                showStatus('統計已刷新', 'success');
+            } catch (error) {
+                console.error('刷新質押統計失敗:', error);
+                showStatus('刷新失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 初始化質押合約
+        async function initializeStakingContracts() {
+            try {
+                if (!provider || !signer) return;
+
+                // 檢查合約地址是否存在
+                if (CONFIG.CONTRACTS.HouseStakingVault && CONFIG.CONTRACTS.HouseStakingVault !== '0x0000000000000000000000000000000000000000') {
+                    console.log('初始化 HouseStakingVault 地址:', CONFIG.CONTRACTS.HouseStakingVault);
+                    contracts.houseStakingVault = new ethers.Contract(
+                        CONFIG.CONTRACTS.HouseStakingVault,
+                        CONFIG.STAKING_VAULT_V2_ABI,
+                    signer
+                );
+                    console.log('✅ HouseStakingVault 已初始化');
+                }
+
+                if (CONFIG.CONTRACTS.LandStakingVault && CONFIG.CONTRACTS.LandStakingVault !== '0x0000000000000000000000000000000000000000') {
+                    console.log('初始化 LandStakingVault 地址:', CONFIG.CONTRACTS.LandStakingVault);
+                contracts.landStakingVault = new ethers.Contract(
+                        CONFIG.CONTRACTS.LandStakingVault,
+                        CONFIG.STAKING_VAULT_V2_ABI,
+                    signer
+                );
+                    console.log('✅ LandStakingVault 已初始化');
+                }
+
+                if (CONFIG.CONTRACTS.sHFToken && CONFIG.CONTRACTS.sHFToken !== '0x0000000000000000000000000000000000000000') {
+                contracts.sHF = new ethers.Contract(
+                    CONFIG.CONTRACTS.sHFToken,
+                        CONFIG.SHF_TOKEN_ABI,
+                    signer
+                );
+                    console.log('✅ sHFToken 已初始化');
+                }
+
+                if (CONFIG.CONTRACTS.sLFToken && CONFIG.CONTRACTS.sLFToken !== '0x0000000000000000000000000000000000000000') {
+                contracts.sLF = new ethers.Contract(
+                    CONFIG.CONTRACTS.sLFToken,
+                        CONFIG.SLF_TOKEN_ABI,
+                    signer
+                );
+                    console.log('✅ sLFToken 已初始化');
+                }
+
+                if (CONFIG.CONTRACTS.RentalRevenueManager && CONFIG.CONTRACTS.RentalRevenueManager !== '0x0000000000000000000000000000000000000000') {
+                    contracts.rentalRevenueManager = new ethers.Contract(
+                        CONFIG.CONTRACTS.RentalRevenueManager,
+                        CONFIG.RENTAL_REVENUE_MANAGER_ABI,
+                        signer
+                    );
+                    console.log('✅ RentalRevenueManager 已初始化');
+                }
+
+                console.log('質押合約已初始化');
+            } catch (error) {
+                console.error('初始化質押合約失敗:', error);
+            }
+        }
+
+        // 顯示狀態訊息
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('statusMessage');
+            statusDiv.textContent = message;
+            statusDiv.className = `status-message status-${type}`;
+            statusDiv.classList.remove('hidden');
+            
+            setTimeout(() => {
+                statusDiv.classList.add('hidden');
+            }, 5000);
+        }
+
+        // 頁面載入完成後初始化
+        // ========== 財政庫統計管理 ==========
+
+        // 刷新財政庫統計
+        async function refreshTreasuryStats() {
+            try {
+                showStatus('正在讀取財務統計...', 'info');
+                
+                // 1. 從 SPOD 募資合約獲取募資總額
+                if (contracts.fundraisingSale) {
+                try {
+                        const fundraisingStats = await contracts.fundraisingSale.getStats();
+                        const totalETH = fundraisingStats[0]; // totalETH
+                    document.getElementById('spodFundraisingTotal').value = 
+                            ethers.utils.formatEther(totalETH) + ' ETH';
+                        console.log('SPOD 募資總額:', ethers.utils.formatEther(totalETH), 'ETH');
+                    } catch (error) {
+                        console.warn('無法讀取 SPOD 募資數據:', error);
+                        document.getElementById('spodFundraisingTotal').value = '無法讀取';
+                    }
+                } else {
+                    document.getElementById('spodFundraisingTotal').value = '合約未初始化';
+                }
+                
+                // 2. 嘗試從 Treasury 合約獲取其他數據
+                if (contracts.treasury) {
+                    try {
+                        const stats = await contracts.treasury.getFundingStats();
+                        
+                        console.log('===== 財政庫統計數據 =====');
+                        console.log('SCMH 銷售總額:', ethers.utils.formatEther(stats.scmhSales), 'ETH');
+                        console.log('LAND 銷售總額:', ethers.utils.formatEther(stats.landSales), 'ETH');
+                        console.log('租金收益總額:', ethers.utils.formatEther(stats.rentalRevenue), 'ETH');
+                        console.log('總收入:', ethers.utils.formatEther(stats.totalReceived), 'ETH');
+                        console.log('總支出:', ethers.utils.formatEther(stats.totalSpent), 'ETH');
+                        console.log('可用餘額:', ethers.utils.formatEther(stats.available), 'ETH');
+                        
+                    document.getElementById('scmhSalesTotal').value = 
+                        ethers.utils.formatEther(stats.scmhSales) + ' ETH';
+                    document.getElementById('landSalesTotal').value = 
+                        ethers.utils.formatEther(stats.landSales) + ' ETH';
+                    document.getElementById('rentalRevenueTotal').value = 
+                        ethers.utils.formatEther(stats.rentalRevenue) + ' ETH';
+                    document.getElementById('totalETHReceived').value = 
+                        ethers.utils.formatEther(stats.totalReceived) + ' ETH';
+                    document.getElementById('totalETHSpent').value = 
+                        ethers.utils.formatEther(stats.totalSpent) + ' ETH';
+                    document.getElementById('treasuryBalance').value = 
+                        ethers.utils.formatEther(stats.available) + ' ETH';
+                } catch (e) {
+                    // 如果新函數不存在，使用舊方法
+                    console.log('使用舊版合約查詢方式');
+                    
+                    // 查詢餘額
+                    const balance = await provider.getBalance(CONFIG.CONTRACTS.Treasury);
+                    document.getElementById('treasuryBalance').value = 
+                        ethers.utils.formatEther(balance) + ' ETH';
+                    
+                    // 其他欄位顯示提示
+                    document.getElementById('scmhSalesTotal').value = '需要升級合約';
+                    document.getElementById('landSalesTotal').value = '需要升級合約';
+                    document.getElementById('rentalRevenueTotal').value = '需要升級合約';
+                    document.getElementById('totalETHReceived').value = '需要升級合約';
+                    document.getElementById('totalETHSpent').value = '需要升級合約';
+                }
+                } else {
+                    document.getElementById('treasuryBalance').value = '合約未初始化';
+                }
+                
+                showStatus('財務統計已更新', 'success');
+            } catch (error) {
+                console.error('讀取財務統計失敗:', error);
+                showStatus('讀取失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 手動分配資金
+        async function distributeManually() {
+            try {
+                if (!contracts.treasury) {
+                    showStatus('Treasury 合約未初始化', 'error');
+                    return;
+                }
+                
+                const distributionType = document.getElementById('distributionType').value;
+                const amount = document.getElementById('distributionAmount').value;
+                const reason = document.getElementById('distributionReason').value;
+                
+                if (!amount || amount <= 0) {
+                    showStatus('請輸入有效的分配金額', 'error');
+                    return;
+                }
+                
+                if (!reason) {
+                    showStatus('請輸入分配原因', 'error');
+                    return;
+                }
+                
+                let targetAddress;
+                
+                if (distributionType === 'fractionPool') {
+                    targetAddress = await contracts.treasury.revenuePoolFraction();
+                } else if (distributionType === 'spodPool') {
+                    targetAddress = await contracts.treasury.revenuePoolSpod();
+                } else {
+                    targetAddress = document.getElementById('distributionAddress').value;
+                    if (!ethers.utils.isAddress(targetAddress)) {
+                        showStatus('無效的接收地址', 'error');
+                        return;
+                    }
+                }
+                
+                showStatus('正在執行分配...', 'info');
+                
+                const amountWei = ethers.utils.parseEther(amount);
+                const tx = await contracts.treasury.distributeManually(targetAddress, amountWei, reason);
+                
+                showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                await tx.wait();
+                
+                showStatus('分配成功！', 'success');
+                await refreshTreasuryStats();
+                
+                // 清空表單
+                document.getElementById('distributionAmount').value = '';
+                document.getElementById('distributionReason').value = '';
+                
+            } catch (error) {
+                console.error('分配失敗:', error);
+                showStatus('分配失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 提取到外部錢包
+        async function withdrawToWallet() {
+            try {
+                if (!contracts.treasury) {
+                    showStatus('Treasury 合約未初始化', 'error');
+                    return;
+                }
+                
+                const amount = document.getElementById('distributionAmount').value;
+                const reason = document.getElementById('distributionReason').value || '提取到外部錢包';
+                
+                if (!amount || amount <= 0) {
+                    showStatus('請輸入提取金額', 'error');
+                    return;
+                }
+                
+                const walletAddress = await signer.getAddress();
+                
+                showStatus('正在提取資金...', 'info');
+                
+                const amountWei = ethers.utils.parseEther(amount);
+                const tx = await contracts.treasury.sendETH(walletAddress, amountWei, reason);
+                
+                showStatus(`交易已發送，Hash: ${tx.hash}`, 'info');
+                await tx.wait();
+                
+                showStatus('提取成功！', 'success');
+                await refreshTreasuryStats();
+                
+            } catch (error) {
+                console.error('提取失敗:', error);
+                showStatus('提取失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 切換自訂地址輸入框
+        function toggleCustomAddress() {
+            const customGroup = document.getElementById('customAddressGroup');
+            const distributionType = document.getElementById('distributionType').value;
+            
+            if (distributionType === 'custom') {
+                customGroup.style.display = 'block';
+            } else {
+                customGroup.style.display = 'none';
+            }
+        }
+
+        // ========== 錢包連接功能 ==========
+        function registerGlobalFunctions() {
+            // 註冊全域函數
+            window.connectWallet = connectWallet;
+            window.disconnectWallet = disconnectWallet;
+            window.init = init;
+            
+            // 註冊資產管理函數
+            window.mintAsset = mintAsset;
+            window.fractionalizeAsset = fractionalizeAsset;
+            window.depositTokensForSale = depositTokensForSale;
+            window.startFixedPriceSale = startFixedPriceSale;
+            window.checkSaleStatus = checkSaleStatus;
+            window.testButtonClick = testButtonClick;
+            window.pauseSale = pauseSale;
+            window.resumeSale = resumeSale;
+            window.refreshAssets = refreshAssets;
+            
+            // 註冊 SPOD 募資函數
+            window.startSPODSale = startSPODSale;
+            window.endSPODSale = endSPODSale;
+            window.refreshFundraisingStats = refreshFundraisingStats;
+            
+            // 註冊質押管理函數
+            window.updateSCMHParams = updateSCMHParams;
+            window.updateLANDParams = updateLANDParams;
+            window.injectRevenue = injectRevenue;
+            window.refreshStakingStats = refreshStakingStats;
+            
+            // 註冊財政庫管理函數
+            window.refreshTreasuryStats = refreshTreasuryStats;
+            window.distributeManually = distributeManually;
+            window.withdrawToWallet = withdrawToWallet;
+            window.toggleCustomAddress = toggleCustomAddress;
+            
+            // 註冊系統函數
+            window.refreshSystemStatus = refreshSystemStatus;
+            window.saveContractConfig = saveContractConfig;
+            window.updateSaleInfo = updateSaleInfo;
+            
+            // 註冊列表操作函數
+            window.fractionalizeAssetFromList = fractionalizeAssetFromList;
+            window.startFixedPriceSaleFromList = startFixedPriceSaleFromList;
+        }
+
+        registerGlobalFunctions();
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>

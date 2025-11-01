@@ -1,0 +1,38 @@
+{
+  "network": "arbitrum-sepolia",
+  "scmh": {
+    "nftMaxSupply": 200,
+    "icoPriceUsdPerNft": 30000,
+    "houseFracPerNft": 10,
+    "houseFracInitialUsdPerUnit": 3000,
+    "staking": {
+      "lockMinMonths": 3,
+      "lockMaxMonths": 12,
+      "revenueInjectionPercent": null,
+      "targetAPYPercent": null,
+      "rewardTokenMaxSupply": null,
+      "transferFeeBurnBP": 100,
+      "feeExemptAddresses": []
+    }
+  },
+  "land": {
+    "nftMaxSupply": null,
+    "mintPriceUsdPerNft": 1000000,
+    "landFracPerNft": 100,
+    "landFracInitialUsdPerUnit": 10000,
+    "staking": {
+      "lockMinMonths": 6,
+      "lockMaxMonths": 24,
+      "appreciationInjectionPercent": null,
+      "targetAPYPercent": null,
+      "mergePoolsWithSCMH": false,
+      "rewardTokenMaxSupply": null,
+      "transferFeeBurnBP": 100,
+      "feeExemptAddresses": []
+    }
+  },
+  "kyc": {
+    "enabled": true
+  }
+}
+

@@ -1,0 +1,27 @@
+{
+  "network": "zircuitTestnet",
+  "chainId": "48898",
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "timestamp": "2025-10-30T13:04:01.795Z",
+  "contracts": {
+    "SPOD": "0x546b7ECD71e642915A435Cc6ddFb539B4FcfF347",
+    "BasicKYCGate": "0xeF1d31E06A36d76dee19419A2e5Ee51979243326",
+    "AssetRegistry721": "0x13Efd1281d954c649af70d3C443eC3F9C1998178",
+    "VaultFactory": "0xB3258c2fE59381c8C504a7f89b15c70Baa9359Bc",
+    "RevenueSplitter": "0x8Dbc38880c66a18Defb5E37977b2bD3957825550",
+    "Treasury": "0x5F47657e021Fb20C5576d0b8d26CEaf04020e506",
+    "FundraisingSale": "0x48F86eA8D9a2a688434e8979EbF25D9f80539B96"
+  },
+  "revenuePools": {
+    "eth": {
+      "projectId": 1,
+      "poolId": "0x6ac1b981b4452354ad8bd156fe151bcb91252dea9ed7232af4d0e64b50c09dcf",
+      "rewardToken": "0x0000000000000000000000000000000000000000"
+    },
+    "spod": {
+      "projectId": 2,
+      "poolId": "0xbe1f40ae7a4ed878d6ed51fc89d7fb22a6b5b8fda7f5cbfdba7609a31e2349bf",
+      "rewardToken": "0x546b7ECD71e642915A435Cc6ddFb539B4FcfF347"
+    }
+  }
+}

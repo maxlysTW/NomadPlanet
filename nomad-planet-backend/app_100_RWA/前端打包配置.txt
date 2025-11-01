@@ -1,0 +1,28 @@
+# 前端工程師打包配置
+# 包含的文件
+
+frontend/
+docs/
+README.md
+V2_README.md
+CONTRIBUTING.md
+部署與啟動指南.md
+package.json
+package-lock.json
+frontend/config.js
+frontend/config.json
+
+# 排除的文件
+node_modules/
+artifacts/
+cache/
+typechain-types/
+deployments/
+contracts/
+scripts/
+*.ps1
+deployment-log.txt
+.gitignore
+.ds_store
+*.log
+

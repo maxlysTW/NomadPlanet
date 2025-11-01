@@ -1,0 +1,404 @@
+// RWA 平台配置文件
+// 統一管理所有合約地址、ABI 和網絡配置
+
+const CONFIG = {
+    // 預設網絡
+    DEFAULT_NETWORK: 'arbitrumSepolia',
+    
+    // 多鏈網絡配置
+    NETWORKS: {
+        arbitrumSepolia: {
+            name: 'Arbitrum Sepolia',
+            chainId: 421614,
+            chainIdHex: '0x66eee',
+            rpcUrl: 'https://arbitrum-sepolia.blockpi.network/v1/rpc/public',
+            backupRpcUrls: [
+                'https://sepolia-rollup.arbitrum.io/rpc',
+                'https://arbitrum-sepolia.rpc.thirdweb.com'
+            ],
+            blockExplorer: 'https://sepolia.arbiscan.io/',
+            nativeCurrency: {
+                name: 'ETH',
+                symbol: 'ETH',
+                decimals: 18
+            }
+        },
+        celo: {
+            name: 'Celo Alfajores',
+            chainId: 44787,
+            chainIdHex: '0xaef3',
+            rpcUrl: 'https://alfajores-forno.celo-testnet.org',
+            backupRpcUrls: [
+                'https://celo-alfajores.infura.io/v3/9aa3d95b3bc440fa88ea12eaa4456161'
+            ],
+            blockExplorer: 'https://explorer.celo.org/alfajores/',
+            nativeCurrency: {
+                name: 'CELO',
+                symbol: 'CELO',
+                decimals: 18
+            }
+        },
+        zircuit: {
+            name: 'Zircuit Testnet',
+            chainId: 48900,
+            chainIdHex: '0xbebc',
+            rpcUrl: 'https://zircuit1.p2pify.com/',
+            blockExplorer: 'https://explorer.testnet.zircuit.com/',
+            nativeCurrency: {
+                name: 'ETH',
+                symbol: 'ETH',
+                decimals: 18
+            }
+        }
+    },
+
+    // 多鏈合約地址配置
+    CONTRACTS: {
+        arbitrumSepolia: {
+            // 核心合約
+            SPOD: '0xFa851Efe8426aD3a16fC37bC56860A6aC5733742',
+            Treasury: '0xb87a6f8D07f86D9204aEDE40429BF244177f616D', // V2 - 支援資產銷售路由
+            FundraisingSale: '0xE975504D80073bEE3579236d9BF3Ce725aFCB9bD',
+            RevenueSplitter: '0x7645113A136378884Ac42593CB02Ec4792779Dd1',
+            
+            // NFT 和碎片化合約
+            AssetRegistry721: '0xe7daAC41801405ccdC64831E1d620df2a692e53d',
+            VaultFactory: '0xAAa4c3245D69126760076EE965066900E7Efd5E4',
+            BasicKYCGate: '0x290Ea766Ca99a7adA124c2291257491A9899dA2A',
+            FixedPriceFractionSale: '0x6e385E9fA3A8Ad838d018C721Bc78dc550aaCf47', // 重新部署版本
+            
+            // 質押系統合約（v2.1版本，支援統計追蹤）
+            sHFToken: '0xE68ee00382c45A02F3023c5DCD3cC356259Cc8B7',
+            sLFToken: '0xA95C23A87d063CDBFe4dD86af9c7532A4225a731',
+            HouseStakingVault: '0x3fC4FCf725Ac2a824698E8Bdca9256d4b2f3F591',
+            LandStakingVault: '0x284bAb515Fe036a5ddDD43a5b641d5bF0303c3b9',
+            RentalRevenueManager: '0xc2F3747b141dd1968e517D097f75bBF6E052dFA2',
+            
+            // 收益池
+            POOLS: {
+                ETH: '0x6ac1b981b4452354ad8bd156fe151bcb91252dea9ed7232af4d0e64b50c09dcf',
+                SPOD: '0x9463ff7503d7c98fdb45aba4f33459d7205211b0fd0cace0537e4c5b113f5a81'
+            }
+        },
+        celo: {
+            // Celo 網路待部署地址
+        },
+        zircuit: {
+            // Zircuit 網路待部署地址
+        }
+
+    // 測試投資者地址
+    TEST_INVESTORS: [
+        '0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9', // 部署者/投資者1
+        '0x70997970C51812dc3A010C7d01b50e0d17dc79C8', // 投資者2
+        '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC'  // 投資者3
+    ],
+
+    // SPOD 代幣 ABI
+    SPOD_ABI: [
+        'function name() external view returns (string)',
+        'function symbol() external view returns (string)',
+        'function decimals() external view returns (uint8)',
+        'function totalSupply() external view returns (uint256)',
+        'function balanceOf(address account) external view returns (uint256)',
+        'function transfer(address to, uint256 amount) external returns (bool)',
+        'function approve(address spender, uint256 amount) external returns (bool)',
+        'function allowance(address owner, address spender) external view returns (uint256)',
+        'function mint(address to, uint256 amount) external',
+        'function pause() external',
+        'function unpause() external'
+    ],
+
+    // AssetRegistry721 ABI
+    ASSET_REGISTRY_ABI: [
+        'function mintAsset(address to, string calldata uri, bytes32 assetType, uint256 costWei) external returns (uint256)',
+        'function getAsset(uint256 tokenId) external view returns (bytes32 assetType, uint256 costWei, address vault, address fractionToken, bool fractionalized)',
+        'function getAssetInfo(uint256 tokenId) external view returns (tuple(bytes32 assetType, uint256 costWei, address vault, address fractionToken, bool fractionalized))',
+        'function getNextTokenId() external view returns (uint256)',
+        'function setVaultFactory(address factory) external',
+        'function setKYCGate(address gate) external',
+        'function hasRole(bytes32 role, address account) external view returns (bool)',
+        'function MINTER_ROLE() external view returns (bytes32)',
+        'function PAUSER_ROLE() external view returns (bytes32)',
+        'function DEFAULT_ADMIN_ROLE() external view returns (bytes32)',
+        'function name() external view returns (string)',
+        'function symbol() external view returns (string)',
+        'function totalSupply() external view returns (uint256)',
+        'function tokenURI(uint256 tokenId) external view returns (string)',
+        'function ownerOf(uint256 tokenId) external view returns (address)',
+        'function balanceOf(address owner) external view returns (uint256)',
+        'function approve(address to, uint256 tokenId) external',
+        'function getApproved(uint256 tokenId) external view returns (address)',
+        'function pause() external',
+        'function unpause() external',
+        'function ASSET_TYPE_HOUSE() external view returns (bytes32)',
+        'function ASSET_TYPE_LAND() external view returns (bytes32)'
+    ],
+
+    // VaultFactory ABI
+    VAULT_FACTORY_ABI: [
+        'function fractionalize(uint256 tokenId) external returns (address vault, address fractionToken, uint256 supply)',
+        'function setUnitPrice(bytes32 assetType, uint256 priceWei) external',
+        'function vaults(uint256 tokenId) external view returns (address)',
+        'function fractionTokens(uint256 tokenId) external view returns (address)',
+        'function hasRole(bytes32 role, address account) external view returns (bool)',
+        'function OPERATOR_ROLE() external view returns (bytes32)',
+        'function ADMIN_ROLE() external view returns (bytes32)',
+        'function DEFAULT_ADMIN_ROLE() external view returns (bytes32)',
+        'function pause() external',
+        'function unpause() external'
+    ],
+
+    // BasicKYCGate ABI
+    KYC_GATE_ABI: [
+        'function grantKYC(address user, uint256 duration) external',
+        'function revokeKYC(address user) external',
+        'function isKYCed(address user) external view returns (bool)',
+        'function hasRole(bytes32 role, address account) external view returns (bool)',
+        'function ADMIN_ROLE() external view returns (bytes32)',
+        'function DEFAULT_ADMIN_ROLE() external view returns (bytes32)',
+        'function pause() external',
+        'function unpause() external'
+    ],
+
+    // FundraisingSale ABI
+    FUNDRAISING_SALE_ABI: [
+        'function startSale(uint256 duration, uint256 maxSupply) external',
+        'function endSale() external',
+        'function updatePrice(uint256 newPrice) external',
+        'function updateLimits(uint256 minPurchase, uint256 maxPurchase) external',
+        'function buySPOD() external payable',
+        'function getSaleInfo() external view returns (bool active, uint256 startTime, uint256 endTime, uint256 price, uint256 maxSupply, uint256 sold, uint256 remaining)',
+        'function getStats() external view returns (uint256 totalETH, uint256 totalSPOD, uint256 spodBalance)',
+        'function getUserInfo(address user) external view returns (uint256 purchasedSPOD, uint256 spentETH)',
+        'function calculateSPODAmount(uint256 ethAmount) external view returns (uint256 spodAmount)',
+        'function calculateETHAmount(uint256 spodAmount) external view returns (uint256 ethAmount)',
+        'function minPurchaseWei() external view returns (uint256)',
+        'function maxPurchaseWei() external view returns (uint256)',
+        'function hasRole(bytes32 role, address account) external view returns (bool)',
+        'function OPERATOR_ROLE() external view returns (bytes32)',
+        'function pause() external',
+        'function unpause() external'
+    ],
+
+    // Treasury ABI
+    TREASURY_ABI: [
+        'function receiveRevenue() external payable',
+        'function receiveAssetSaleRevenue(uint8 assetType, string reason) payable',
+        'function receiveSPODFundraising(string reason) payable',
+        'function receiveRentalRevenue(string reason) payable',
+        'function distributeRevenue(address token, uint256 amount) external',
+        'function distributeManually(address to, uint256 amount, string reason)',
+        'function sendETH(address to, uint256 amount, string reason)',
+        'function getBalance(address token) external view returns (uint256)',
+        'function getFundingStats() view returns (uint256 spodFundraising, uint256 scmhSales, uint256 landSales, uint256 rentalRevenue, uint256 totalReceived, uint256 totalSpent, uint256 available)',
+        'function getAvailableBalance() view returns (uint256)',
+        'function revenuePoolFraction() view returns (address)',
+        'function revenuePoolSpod() view returns (address)',
+        'function setRevenuePools(address fractionPool, address spodPool) external',
+        'function hasRole(bytes32 role, address account) external view returns (bool)',
+        'function TREASURER_ROLE() external view returns (bytes32)',
+        'function pause() external',
+        'function unpause() external',
+        'event AssetSaleReceived(uint8 indexed assetType, address indexed from, uint256 amount, string reason)',
+        'event SPODFundraisingReceived(address indexed from, uint256 amount, string reason)',
+        'event ManualDistribution(address indexed to, uint256 amount, string reason)'
+    ],
+
+    // RevenueSplitter ABI
+    REVENUE_SPLITTER_ABI: [
+        'function depositRevenue(uint256 poolId, uint256 amount) external payable',
+        'function claimRevenue(uint256 poolId, address user) external returns (uint256)',
+        'function getPendingRevenue(uint256 poolId, address user) external view returns (uint256)',
+        'function getPoolInfo(uint256 poolId) external view returns (address token, uint256 totalStaked, uint256 accRevenuePerShare, uint256 lastUpdateTime, uint256 totalRevenue, bool active)',
+        'function stake(uint256 poolId, uint256 amount) external',
+        'function unstake(uint256 poolId, uint256 amount) external',
+        'function getUserStake(uint256 poolId, address user) external view returns (uint256)',
+        'function hasRole(bytes32 role, address account) external view returns (bool)',
+        'function DEPOSITOR_ROLE() external view returns (bytes32)',
+        'function pause() external',
+        'function unpause() external'
+    ],
+
+    // FixedPriceFractionSale ABI
+    FIXED_PRICE_SALE_ABI: [
+        'function startSale(uint256 tokenId, address vault, address payToken, uint256 pricePerFraction, uint256 cap, uint256 maxPerWallet, uint256 start, uint256 end) external',
+        'function buyExact(uint256 tokenId, uint256 amount, uint256 maxPay) external payable',
+        'function depositTokens(uint256 tokenId, uint256 amountWei) external',
+        'function setSaleActive(uint256 tokenId, bool active) external',
+        'function getSaleInfo(uint256 tokenId) external view returns (tuple(address vault, address fractionToken, address payToken, address treasury, uint256 pricePerFraction, uint256 start, uint256 end, uint256 cap, uint256 sold, uint256 maxPerWallet, bool active))',
+        'function getUserPurchased(uint256 tokenId, address user) external view returns (uint256)',
+        'function getRemaining(uint256 tokenId) external view returns (uint256)',
+        'function setTreasury(address treasury_) external',
+        'function hasRole(bytes32 role, address account) external view returns (bool)',
+        'function pause() external',
+        'function unpause() external'
+    ],
+
+    // StakingVault ABI
+    STAKING_VAULT_ABI: [
+        'function deposit(uint256 amount, uint256 months) external',
+        'function withdraw(uint256 amount) external',
+        'function claim() external',
+        'function notifyRewardAmount(uint256 amount) external',
+        'function pendingReward(address user) external view returns (uint256)',
+        'function getUserInfo(address user) external view returns (uint256 amount, uint256 lockedUntil, uint256 rewardDebt, uint256 lockMonths, uint256 pending)',
+        'function totalStaked() external view returns (uint256)',
+        'function accRewardPerShare() external view returns (uint256)',
+        'function lockMinMonths() external view returns (uint256)',
+        'function lockMaxMonths() external view returns (uint256)',
+        'function setLockPeriod(uint256 minMonths, uint256 maxMonths) external',
+        'function setExemptAddress(address account, bool exempt) external',
+        'function pause() external',
+        'function unpause() external'
+    ],
+
+    // 獎勵代幣 ABI (sHFToken / sLFToken)
+    REWARD_TOKEN_ABI: [
+        'function mint(address to, uint256 amount) external',
+        'function balanceOf(address account) external view returns (uint256)',
+        'function totalSupply() external view returns (uint256)',
+        'function setTransferFee(uint256 newFeeBP) external',
+        'function setSupplyCap(uint256 newCap) external',
+        'function transferFeeBP() external view returns (uint256)',
+        'function supplyCap() external view returns (uint256)'
+    ],
+
+    // 工具函數
+    UTILS: {
+        // 獲取網絡信息
+        getNetworkInfo: async (provider) => {
+            const network = await provider.getNetwork();
+            const currentChainId = typeof network.chainId === 'bigint' 
+                ? Number(network.chainId) 
+                : Number(network.chainId);
+            const targetChainId = Number(CONFIG.NETWORK.chainId);
+            
+            console.log('當前 Chain ID:', currentChainId, typeof currentChainId);
+            console.log('目標 Chain ID:', targetChainId, typeof targetChainId);
+            
+            return {
+                name: network.name,
+                chainId: currentChainId,
+                isCorrect: currentChainId === targetChainId
+            };
+        },
+
+        // 檢查網絡
+        checkNetwork: async (provider) => {
+            const networkInfo = await CONFIG.UTILS.getNetworkInfo(provider);
+            if (!networkInfo.isCorrect) {
+                throw new Error(`請切換到 ${CONFIG.NETWORK.name} 測試網 (當前: ${networkInfo.chainId}, 需要: ${CONFIG.NETWORK.chainId})`);
+            }
+        }
+    },
+
+    // 資產類型定義（使用函數延遲計算）
+    getAssetType: (type) => {
+        if (typeof ethers !== 'undefined') {
+            return type === 'LAND' 
+                ? ethers.utils.keccak256(ethers.utils.toUtf8Bytes("LAND"))
+                : ethers.utils.keccak256(ethers.utils.toUtf8Bytes("HOUSE"));
+        }
+        return null;
+    },
+
+    // 質押系統 ABI
+    STAKING_VAULT_V2_ABI: [
+        'function stakingToken() view returns (address)',
+        'function rewardToken() view returns (address)',
+        'function totalStaked() view returns (uint256)',
+        'function accRewardPerShare() view returns (uint256)',
+        'function lockMinMonths() view returns (uint256)',
+        'function lockMaxMonths() view returns (uint256)',
+        'function currentOccupancyRate() view returns (uint256)',
+        'function lockMonthToBaseAPY(uint256) view returns (uint256)',
+        'function isDaoParticipant(address) view returns (bool)',
+        'function calculateDynamicAPY(address) view returns (uint256)',
+        'function pendingReward(address) view returns (uint256)',
+        'function getUserInfo(address) view returns (uint256 amount, uint256 lockedUntil, uint256 rewardDebt, uint256 lockMonths, uint256 pending, uint256 dynamicAPY)',
+        'function stakes(address) view returns (tuple(uint256 amount, uint256 lockedUntil, uint256 rewardDebt, uint256 lockMonths))',
+        'function deposit(uint256 amount, uint256 months) external',
+        'function withdraw(uint256 amount) external',
+        'function claim() external',
+        'function setOccupancyRate(uint256) external',
+        'function setLockAPYMapping(uint256[], uint256[]) external',
+        'function markDaoParticipant(address, bool) external',
+        'function pause() external',
+        'function unpause() external',
+        'event Staked(address indexed, uint256, uint256, uint256)',
+        'event Withdrawn(address indexed, uint256)',
+        'event RewardClaimed(address indexed, uint256)',
+        'event RevenueInjected(address indexed, uint256, uint256)',
+        'event OccupancyRateUpdated(uint256, uint256)',
+        'event LockAPYMappingUpdated(uint256, uint256)',
+        'event DaoParticipantUpdated(address indexed, bool)'
+    ],
+
+    RENTAL_REVENUE_MANAGER_ABI: [
+        'function houseStakingVault() view returns (address)',
+        'function landStakingVault() view returns (address)',
+        'function totalRevenueRecorded() view returns (uint256)',
+        'function totalHouseAllocation() view returns (uint256)',
+        'function totalLandAllocation() view returns (uint256)',
+        'function totalPlatformAllocation() view returns (uint256)',
+        'function getRevenueHistory(uint256) view returns (tuple(uint256 nftId, uint8 assetType, uint256 amount, uint256 timestamp, string reason, address recordedBy)[])',
+        'function recordRentalRevenue(uint256 nftId, uint8 assetType, string reason) payable',
+        'function recordBatchRentals(uint256[] nftIds, uint8[] assetTypes, string[] reasons, uint256[] amounts) payable',
+        'function injectRewardToHouse() payable',
+        'function injectRewardToLand() payable',
+        'event RevenueRecorded(uint8 indexed, uint256 indexed, uint256, string)',
+        'event RevenueDistributed(uint256, uint256, uint256, uint256)'
+    ],
+
+    SHF_TOKEN_ABI: [
+        'function name() view returns (string)',
+        'function symbol() view returns (string)',
+        'function decimals() view returns (uint8)',
+        'function totalSupply() view returns (uint256)',
+        'function balanceOf(address) view returns (uint256)',
+        'function transfer(address, uint256) returns (bool)',
+        'function transferFeeBP() view returns (uint256)',
+        'function treasury() view returns (address)',
+        'event Transfer(address indexed, address indexed, uint256)',
+        'event TokensBurned(address indexed, uint256)'
+    ],
+
+    SLF_TOKEN_ABI: [
+        'function name() view returns (string)',
+        'function symbol() view returns (string)',
+        'function decimals() view returns (uint8)',
+        'function totalSupply() view returns (uint256)',
+        'function balanceOf(address) view returns (uint256)',
+        'function transfer(address, uint256) returns (bool)',
+        'function transferFeeBP() view returns (uint256)',
+        'function treasury() view returns (address)',
+        'event Transfer(address indexed, address indexed, uint256)',
+        'event TokensBurned(address indexed, uint256)'
+    ],
+
+    // FractionTokenV2 ABI
+    FRACTION_TOKEN_ABI: [
+        'function name() view returns (string)',
+        'function symbol() view returns (string)',
+        'function decimals() view returns (uint8)',
+        'function totalSupply() view returns (uint256)',
+        'function balanceOf(address) view returns (uint256)',
+        'function transfer(address, uint256) returns (bool)',
+        'function approve(address, uint256) returns (bool)',
+        'function allowance(address, address) view returns (uint256)',
+        'function projectId() view returns (uint256)',
+        'function nftContract() view returns (address)',
+        'function vault() view returns (address)',
+        'function getCurrentSnapshotId() view returns (uint256)',
+        'function balanceOfAt(address, uint256) view returns (uint256)',
+        'function totalSupplyAt(uint256) view returns (uint256)',
+        'function pause()',
+        'function unpause()',
+        'event Transfer(address indexed, address indexed, uint256)',
+        'event Approval(address indexed, address indexed, uint256)'
+    ]
+};
+
+// 將 CONFIG 對象添加到全局作用域
+window.CONFIG = CONFIG;

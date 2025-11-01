@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Self KYC 調試版本</title>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <script src="https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js"></script>
+    <script src="config-multichain.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .btn {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+        }
+        .btn:hover {
+            background: #0056b3;
+        }
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .btn.connected {
+            background: #28a745;
+        }
+        .success { color: green; }
+        .error { color: red; }
+        .info { color: blue; }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔗 Self KYC 調試版本</h1>
+        
+        <div class="section">
+            <h3>步驟 1: 連接錢包</h3>
+            <button id="connect-wallet" class="btn">連接 MetaMask</button>
+            <div id="wallet-status"></div>
+        </div>
+        
+        <div class="section">
+            <h3>步驟 2: 生成 QR 碼</h3>
+            <button id="generate-qr" class="btn">生成 Self QR 碼</button>
+            <div id="qr-display" style="margin-top: 15px;"></div>
+        </div>
+        
+        <div class="section">
+            <h3>調試日誌</h3>
+            <button id="clear-log" class="btn">清除日誌</button>
+            <div id="log" class="log"></div>
+        </div>
+    </div>
+
+    <script>
+        // 日誌函數
+        function log(message, type = 'info') {
+            const logElement = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.className = type;
+            logEntry.innerHTML = `[${timestamp}] ${message}`;
+            logElement.appendChild(logEntry);
+            logElement.scrollTop = logElement.scrollHeight;
+            console.log(`[${type.toUpperCase()}]`, message);
+        }
+
+        // 簡化的 KYC 類
+        class SimpleKYC {
+            constructor() {
+                this.web3Provider = null;
+                this.userAccount = null;
+                this.kycContractAddress = '0x290Ea766Ca99a7adA124c2291257491A9899dA2A';
+                
+                log('SimpleKYC 初始化完成');
+            }
+            
+            async connectWallet() {
+                try {
+                    log('開始連接 MetaMask 錢包...');
+                    
+                    if (typeof window.ethereum === 'undefined') {
+                        throw new Error('請安裝 MetaMask 錢包');
+                    }
+                    
+                    log('發送錢包連接請求...');
+                    const accounts = await window.ethereum.request({
+                        method: 'eth_requestAccounts'
+                    });
+                    
+                    if (accounts.length === 0) {
+                        throw new Error('未選擇任何帳戶');
+                    }
+                    
+                    this.userAccount = accounts[0];
+                    this.web3Provider = new ethers.providers.Web3Provider(window.ethereum);
+                    
+                    const network = await this.web3Provider.getNetwork();
+                    
+                    log(`錢包連接成功！`, 'success');
+                    log(`地址: ${this.userAccount}`);
+                    log(`網路: ${network.name} (Chain ID: ${network.chainId})`);
+                    
+                    // 更新 UI
+                    document.getElementById('wallet-status').innerHTML = `
+                        <div class="success">
+                            <p><strong>✅ 錢包已連接</strong></p>
+                            <p>地址: ${this.userAccount.substring(0, 6)}...${this.userAccount.substring(38)}</p>
+                            <p>網路: ${network.name}</p>
+                        </div>
+                    `;
+                    
+                    return {
+                        success: true,
+                        account: this.userAccount,
+                        chainId: network.chainId
+                    };
+                    
+                } catch (error) {
+                    log(`錢包連接失敗: ${error.message}`, 'error');
+                    throw error;
+                }
+            }
+            
+            async generateSelfQRCode() {
+                try {
+                    if (!this.userAccount) {
+                        throw new Error('請先連接錢包');
+                    }
+                    
+                    log('開始生成 Self QR 碼...');
+                    
+                    // 創建符合 Self 協議的應用配置
+                    const selfAppConfig = {
+                        version: 2,
+                        appName: "RWA 碎片化平台 (調試)",
+                        scope: "rwa-platform-kyc-debug",
+                        endpoint: `${window.location.origin}/api/verify`,
+                        logoBase64: "https://i.postimg.cc/mrmVf9hm/self.png",
+                        userId: this.userAccount,
+                        endpointType: "staging_https",
+                        userIdType: "hex",
+                        userDefinedData: JSON.stringify({
+                            platform: "RWA Platform Debug",
+                            contractAddress: this.kycContractAddress,
+                            timestamp: Math.floor(Date.now() / 1000),
+                            nonce: Math.random().toString(36).substring(2, 15)
+                        }),
+                        disclosures: {
+                            minimumAge: 18,
+                            nationality: true,
+                            gender: true,
+                            ofac: false,
+                            excludedCountries: []
+                        },
+                        deeplinkCallback: `${window.location.origin}/kyc-callback`
+                    };
+                    
+                    log(`Self App 配置: ${JSON.stringify(selfAppConfig, null, 2)}`);
+                    
+                    // 生成符合 Self 協議的 Universal Link
+                    const selfUrl = this.createSelfUniversalLink(selfAppConfig);
+                    
+                    log(`Self Universal Link 生成完成，長度: ${selfUrl.length}`);
+                    log(`URL: ${selfUrl.substring(0, 100)}...`);
+                    
+                    // 使用 QRCode 庫生成 QR 碼
+                    let qrCodeDataURL = null;
+                    let method = 'unknown';
+                    
+                    if (typeof QRCode !== 'undefined') {
+                        try {
+                            log('使用 QRCode 庫生成...');
+                            qrCodeDataURL = await QRCode.toDataURL(selfUrl, {
+                                width: 300,
+                                margin: 2,
+                                color: {
+                                    dark: '#000000',
+                                    light: '#FFFFFF'
+                                },
+                                errorCorrectionLevel: 'M'
+                            });
+                            method = 'qrcode-library';
+                            log('QRCode 庫生成成功', 'success');
+                        } catch (error) {
+                            log(`QRCode 庫失敗: ${error.message}`, 'error');
+                        }
+                    }
+                    
+                    // 備用方案：Google Chart API
+                    if (!qrCodeDataURL) {
+                        try {
+                            log('使用 Google Chart API...');
+                            qrCodeDataURL = `https://chart.googleapis.com/chart?chs=300x300&cht=qr&chl=${encodeURIComponent(selfUrl)}`;
+                            method = 'google-chart';
+                            log('Google Chart API 生成成功', 'success');
+                        } catch (error) {
+                            log(`Google Chart API 失敗: ${error.message}`, 'error');
+                        }
+                    }
+                    
+                    if (!qrCodeDataURL) {
+                        throw new Error('所有 QR 碼生成方法都失敗');
+                    }
+                    
+                    return {
+                        success: true,
+                        qrCodeDataURL,
+                        verificationUrl: selfUrl,
+                        selfAppConfig,
+                        method,
+                        fallback: method !== 'qrcode-library'
+                    };
+                    
+                } catch (error) {
+                    log(`生成 QR 碼失敗: ${error.message}`, 'error');
+                    throw error;
+                }
+            }
+            
+            createSelfUniversalLink(appConfig) {
+                try {
+                    // 模擬 Self SDK 的 getUniversalLink 函數
+                    const appId = this.generateAppId();
+                    const encodedConfig = encodeURIComponent(JSON.stringify(appConfig));
+                    
+                    // Self 協議的 Universal Link 格式
+                    const baseUrl = 'https://self.id';
+                    const universalLink = `${baseUrl}/verify?app=${appId}&config=${encodedConfig}`;
+                    
+                    log(`生成 Universal Link: ${universalLink.substring(0, 100)}...`);
+                    
+                    return universalLink;
+                    
+                } catch (error) {
+                    log(`創建 Universal Link 失敗: ${error.message}`, 'error');
+                    
+                    // 備用格式
+                    const simpleConfig = {
+                        app: appConfig.appName,
+                        user: appConfig.userId,
+                        scope: appConfig.scope,
+                        endpoint: appConfig.endpoint
+                    };
+                    
+                    const backupUrl = `https://self.id/verify?data=${encodeURIComponent(JSON.stringify(simpleConfig))}`;
+                    log(`使用備用 URL 格式: ${backupUrl.substring(0, 100)}...`);
+                    
+                    return backupUrl;
+                }
+            }
+            
+            generateAppId() {
+                const timestamp = Date.now();
+                const random = Math.random().toString(36).substring(2, 15);
+                return `app_${timestamp}_${random}`;
+            }
+            
+            async displayQRCode(qrResult) {
+                try {
+                    const qrContainer = document.getElementById('qr-display');
+                    if (!qrContainer) {
+                        throw new Error('找不到 QR 碼容器');
+                    }
+                    
+                    log(`顯示 QR 碼，方法: ${qrResult.method}`, 'success');
+                    
+                    qrContainer.innerHTML = `
+                        <div style="text-align: center;">
+                            <h4>Self 身份驗證 QR 碼 (調試版)</h4>
+                            <img src="${qrResult.qrCodeDataURL}" 
+                                 style="width: 300px; height: 300px; border: 1px solid #ddd; border-radius: 8px; margin: 10px 0;" 
+                                 alt="Self KYC QR Code" />
+                            <div style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin-top: 15px; text-align: left;">
+                                <p><strong>📱 使用 Self 應用掃描此 QR 碼</strong></p>
+                                <div style="background: #e3f2fd; padding: 10px; border-radius: 3px; margin: 10px 0;">
+                                    <small>
+                                        <strong>📝 App 配置資訊：</strong><br>
+                                        應用名稱: ${qrResult.selfAppConfig.appName}<br>
+                                        作用域: ${qrResult.selfAppConfig.scope}<br>
+                                        用戶 ID: ${qrResult.selfAppConfig.userId}<br>
+                                        端點: ${qrResult.selfAppConfig.endpoint}<br>
+                                        最小年齡: ${qrResult.selfAppConfig.disclosures.minimumAge}歲<br>
+                                        要求國籍: ${qrResult.selfAppConfig.disclosures.nationality ? '是' : '否'}<br>
+                                        要求性別: ${qrResult.selfAppConfig.disclosures.gender ? '是' : '否'}
+                                    </small>
+                                </div>
+                                <div style="background: #fff3cd; padding: 10px; border-radius: 3px; margin: 10px 0;">
+                                    <small>
+                                        <strong>🔧 技術資訊：</strong><br>
+                                        生成方法: ${qrResult.method}<br>
+                                        URL 長度: ${qrResult.verificationUrl.length} 字元<br>
+                                        ${qrResult.fallback ? '⚠️ 使用備用生成方案' : '✅ 使用主要生成方案'}
+                                    </small>
+                                </div>
+                                <div style="margin-top: 15px;">
+                                    <button onclick="navigator.clipboard.writeText('${qrResult.verificationUrl}')" 
+                                            style="margin: 5px; padding: 8px 16px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                                        📋 複製完整連結
+                                    </button>
+                                    <button onclick="window.open('${qrResult.verificationUrl}', '_blank')" 
+                                            style="margin: 5px; padding: 8px 16px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                                        🔗 在新視窗開啟
+                                    </button>
+                                </div>
+                                <details style="margin-top: 15px;">
+                                    <summary style="cursor: pointer; padding: 5px; background: #e9ecef; border-radius: 3px;">
+                                        <strong>🔍 查看完整配置 JSON</strong>
+                                    </summary>
+                                    <pre style="background: #f8f9fa; padding: 10px; border-radius: 3px; margin-top: 10px; font-size: 10px; overflow-x: auto;">
+${JSON.stringify(qrResult.selfAppConfig, null, 2)}</pre>
+                                </details>
+                                <div style="background: #d4edda; padding: 10px; border-radius: 3px; margin-top: 10px; border: 1px solid #c3e6cb;">
+                                    <small>
+                                        <strong>✅ URL 格式更新：</strong><br>
+                                        現在使用符合 Self 協議的 Universal Link 格式<br>
+                                        包含完整的應用配置和用戶資訊
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    
+                } catch (error) {
+                    log(`顯示 QR 碼失敗: ${error.message}`, 'error');
+                    throw error;
+                }
+            }
+        }
+
+        // 全域變數
+        let simpleKYC = null;
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            log('🚀 頁面載入完成，初始化調試環境...');
+            
+            // 檢查必要庫
+            log(`ethers.js: ${typeof ethers !== 'undefined' ? '✅ 已載入' : '❌ 未載入'}`);
+            log(`QRCode: ${typeof QRCode !== 'undefined' ? '✅ 已載入' : '❌ 未載入'}`);
+            
+            // 初始化 KYC 實例
+            simpleKYC = new SimpleKYC();
+            
+            // 連接錢包按鈕
+            const connectButton = document.getElementById('connect-wallet');
+            if (connectButton) {
+                log('綁定連接錢包按鈕事件');
+                connectButton.addEventListener('click', async function() {
+                    try {
+                        log('用戶點擊連接錢包按鈕');
+                        this.textContent = '連接中...';
+                        this.disabled = true;
+                        
+                        const result = await simpleKYC.connectWallet();
+                        
+                        if (result.success) {
+                            this.textContent = '✅ 錢包已連接';
+                            this.classList.add('connected');
+                            log('錢包連接按鈕狀態更新成功', 'success');
+                        }
+                        
+                    } catch (error) {
+                        log(`連接錢包失敗: ${error.message}`, 'error');
+                        this.textContent = '連接失敗，重試';
+                        this.disabled = false;
+                        alert('連接錢包失敗: ' + error.message);
+                    }
+                });
+            } else {
+                log('❌ 找不到連接錢包按鈕', 'error');
+            }
+            
+            // 生成 QR 碼按鈕
+            const generateButton = document.getElementById('generate-qr');
+            if (generateButton) {
+                log('綁定生成 QR 碼按鈕事件');
+                generateButton.addEventListener('click', async function() {
+                    try {
+                        log('用戶點擊生成 QR 碼按鈕');
+                        
+                        if (!simpleKYC.userAccount) {
+                            alert('請先連接 MetaMask 錢包');
+                            return;
+                        }
+                        
+                        this.textContent = '生成中...';
+                        this.disabled = true;
+                        
+                        const qrResult = await simpleKYC.generateSelfQRCode();
+                        
+                        if (qrResult.success) {
+                            await simpleKYC.displayQRCode(qrResult);
+                            this.textContent = '✅ QR 碼已生成';
+                            this.classList.add('connected');
+                            log('QR 碼生成並顯示完成', 'success');
+                        }
+                        
+                    } catch (error) {
+                        log(`生成 QR 碼失敗: ${error.message}`, 'error');
+                        this.textContent = '生成失敗，重試';
+                        this.disabled = false;
+                        alert('生成 QR 碼失敗: ' + error.message);
+                    }
+                });
+            } else {
+                log('❌ 找不到生成 QR 碼按鈕', 'error');
+            }
+            
+            // 清除日誌按鈕
+            const clearButton = document.getElementById('clear-log');
+            if (clearButton) {
+                clearButton.addEventListener('click', function() {
+                    document.getElementById('log').innerHTML = '';
+                });
+            }
+            
+            log('所有事件監聽器綁定完成', 'success');
+        });
+        
+        // 全域錯誤處理
+        window.addEventListener('error', function(event) {
+            log(`🚨 全域錯誤: ${event.error.message}`, 'error');
+        });
+        
+        window.addEventListener('unhandledrejection', function(event) {
+            log(`🚨 未處理的 Promise 拒絕: ${event.reason}`, 'error');
+        });
+    </script>
+</body>
+</html>

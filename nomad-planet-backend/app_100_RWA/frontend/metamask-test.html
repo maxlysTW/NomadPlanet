@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MetaMask 連接測試</title>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .status {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        .address { font-family: monospace; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🦊 MetaMask 連接測試</h1>
+        <p>這個頁面用來測試 MetaMask 錢包連接功能是否正常工作。</p>
+        
+        <div id="status" class="status info">
+            準備連接 MetaMask...
+        </div>
+        
+        <button id="connectBtn" onclick="connectWallet()">連接 MetaMask</button>
+        <button id="disconnectBtn" onclick="disconnect()" style="display: none;">斷開連接</button>
+        <button onclick="getNetworkInfo()">獲取網路資訊</button>
+        <button onclick="getBalance()">獲取餘額</button>
+        
+        <div id="info" style="margin-top: 20px;"></div>
+    </div>
+
+    <script>
+        let provider = null;
+        let userAccount = null;
+        
+        function updateStatus(message, type = 'info') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = message;
+            statusDiv.className = `status ${type}`;
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+        
+        function updateInfo(html) {
+            document.getElementById('info').innerHTML = html;
+        }
+        
+        async function connectWallet() {
+            updateStatus('正在連接 MetaMask...', 'info');
+            
+            try {
+                // 檢查是否安裝 MetaMask
+                if (typeof window.ethereum === 'undefined') {
+                    throw new Error('未檢測到 MetaMask，請安裝 MetaMask 擴展');
+                }
+                
+                console.log('MetaMask 已檢測到:', window.ethereum);
+                
+                // 請求連接錢包
+                const accounts = await window.ethereum.request({
+                    method: 'eth_requestAccounts'
+                });
+                
+                console.log('獲取到帳戶:', accounts);
+                
+                if (accounts.length === 0) {
+                    throw new Error('未選擇任何帳戶');
+                }
+                
+                userAccount = accounts[0];
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                
+                console.log('用戶帳戶:', userAccount);
+                console.log('Provider:', provider);
+                
+                updateStatus(`✅ 錢包連接成功！地址: ${userAccount}`, 'success');
+                
+                document.getElementById('connectBtn').style.display = 'none';
+                document.getElementById('disconnectBtn').style.display = 'inline-block';
+                
+                // 顯示詳細資訊
+                const network = await provider.getNetwork();
+                updateInfo(`
+                    <h3>錢包資訊</h3>
+                    <p><strong>地址:</strong> <span class="address">${userAccount}</span></p>
+                    <p><strong>網路:</strong> ${network.name} (Chain ID: ${network.chainId})</p>
+                    <p><strong>Provider:</strong> ${provider.connection.url}</p>
+                `);
+                
+                // 監聽帳戶變更
+                window.ethereum.on('accountsChanged', function(accounts) {
+                    console.log('帳戶變更:', accounts);
+                    if (accounts.length === 0) {
+                        disconnect();
+                    } else {
+                        userAccount = accounts[0];
+                        updateStatus(`帳戶變更為: ${userAccount}`, 'info');
+                    }
+                });
+                
+                // 監聽網路變更
+                window.ethereum.on('chainChanged', function(chainId) {
+                    console.log('網路變更:', chainId);
+                    updateStatus(`網路變更為: ${parseInt(chainId, 16)}`, 'info');
+                    window.location.reload();
+                });
+                
+            } catch (error) {
+                console.error('連接錢包失敗:', error);
+                updateStatus(`❌ 連接失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        function disconnect() {
+            provider = null;
+            userAccount = null;
+            
+            updateStatus('錢包已斷開連接', 'info');
+            updateInfo('');
+            
+            document.getElementById('connectBtn').style.display = 'inline-block';
+            document.getElementById('disconnectBtn').style.display = 'none';
+        }
+        
+        async function getNetworkInfo() {
+            if (!provider) {
+                updateStatus('請先連接錢包', 'error');
+                return;
+            }
+            
+            try {
+                const network = await provider.getNetwork();
+                const blockNumber = await provider.getBlockNumber();
+                const gasPrice = await provider.getGasPrice();
+                
+                updateInfo(`
+                    <h3>網路詳細資訊</h3>
+                    <p><strong>網路名稱:</strong> ${network.name}</p>
+                    <p><strong>Chain ID:</strong> ${network.chainId}</p>
+                    <p><strong>當前區塊:</strong> ${blockNumber}</p>
+                    <p><strong>Gas 價格:</strong> ${ethers.utils.formatUnits(gasPrice, 'gwei')} Gwei</p>
+                `);
+                
+                updateStatus('網路資訊獲取成功', 'success');
+                
+            } catch (error) {
+                console.error('獲取網路資訊失敗:', error);
+                updateStatus(`獲取網路資訊失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        async function getBalance() {
+            if (!provider || !userAccount) {
+                updateStatus('請先連接錢包', 'error');
+                return;
+            }
+            
+            try {
+                const balance = await provider.getBalance(userAccount);
+                const ethBalance = ethers.utils.formatEther(balance);
+                
+                updateInfo(`
+                    <h3>錢包餘額</h3>
+                    <p><strong>地址:</strong> <span class="address">${userAccount}</span></p>
+                    <p><strong>餘額:</strong> ${ethBalance} ETH</p>
+                    <p><strong>Wei:</strong> ${balance.toString()}</p>
+                `);
+                
+                updateStatus(`餘額: ${ethBalance} ETH`, 'success');
+                
+            } catch (error) {
+                console.error('獲取餘額失敗:', error);
+                updateStatus(`獲取餘額失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        // 頁面載入時檢查是否已連接
+        window.addEventListener('load', function() {
+            if (typeof window.ethereum !== 'undefined') {
+                updateStatus('檢測到 MetaMask，點擊按鈕連接錢包', 'info');
+            } else {
+                updateStatus('❌ 未檢測到 MetaMask，請安裝 MetaMask 擴展', 'error');
+            }
+        });
+    </script>
+</body>
+</html>

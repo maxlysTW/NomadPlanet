@@ -1,0 +1,19 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": "421614",
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "timestamp": "2025-10-26T14:01:36.367Z",
+  "oldTreasury": "0xDECc5541A7Ae8Bc8e38c1E676625d28403Eb4457",
+  "newTreasury": "0xb87a6f8D07f86D9204aEDE40429BF244177f616D",
+  "fractionPool": "0x0000000000000000000000000000000000000000",
+  "spodPool": "0x0000000000000000000000000000000000000000",
+  "oldBalance": "550000000000000000",
+  "upgradeNote": "V2 upgrade with asset sale routing support",
+  "nextSteps": [
+    "授予新 Treasury OPERATOR_ROLE 給 FixedPriceFractionSale",
+    "授予新 Treasury OPERATOR_ROLE 給 FundraisingSale",
+    "更新 FixedPriceFractionSale 的 treasury 地址",
+    "更新 FundraisingSale 的 treasury 地址",
+    "將舊 Treasury 餘額轉移到新 Treasury（可選）"
+  ]
+}

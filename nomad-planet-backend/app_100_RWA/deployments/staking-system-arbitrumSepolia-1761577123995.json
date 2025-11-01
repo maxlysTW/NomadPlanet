@@ -1,0 +1,41 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": "421614",
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "timestamp": "2025-10-27T14:58:43.995Z",
+  "contracts": {
+    "sHFToken": "0xE68ee00382c45A02F3023c5DCD3cC356259Cc8B7",
+    "sLFToken": "0xA95C23A87d063CDBFe4dD86af9c7532A4225a731",
+    "HouseStakingVault": "0xD13BAc9a72Cf52A2bf2F28F2F4f8784D90E19DEe",
+    "LandStakingVault": "0xFB5F4f7bF5a61Bd5a1477A10d6eBC70803B1e2b1",
+    "RentalRevenueManager": "0xB89A50C7b046efC18638dADf926C049120C17737"
+  },
+  "configuration": {
+    "houseLockPeriod": {
+      "min": 3,
+      "max": 12
+    },
+    "landLockPeriod": {
+      "min": 6,
+      "max": 24
+    },
+    "houseAPY": {
+      "3": 500,
+      "6": 700,
+      "12": 1000
+    },
+    "landAPY": {
+      "6": 300,
+      "12": 500,
+      "18": 700,
+      "24": 900
+    },
+    "occupancyRate": 8000,
+    "daoBonus": 200,
+    "allocations": {
+      "house": 800,
+      "land": 150,
+      "platform": 50
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": "421614",
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "timestamp": 1761113272995,
+  "stage": "Stage 2",
+  "contracts": {
+    "SPOD": "0xa9051052B6A88507D3146F13e99145Bbb11DA5ab",
+    "RevenueSplitter": "0x8b145B1641367f00F210327705Af68fC1D3e8d9F"
+  },
+  "tests": {
+    "totalShares": "10000.0",
+    "revenueDeposit": {
+      "amount": "1000",
+      "totalRevenue": "1000.0",
+      "accRevenuePerShare": "0.1"
+    },
+    "pendingRewards": {
+      "投資者 1": "500.0",
+      "投資者 2": "300.0",
+      "投資者 3": "200.0"
+    },
+    "claim": {
+      "balanceBefore": "9999000.0",
+      "balanceAfter": "9999500.0",
+      "claimed": "500.0"
+    }
+  },
+  "revenuePools": {
+    "eth": {
+      "projectId": 1,
+      "poolId": "0x6ac1b981b4452354ad8bd156fe151bcb91252dea9ed7232af4d0e64b50c09dcf",
+      "rewardToken": "0x0000000000000000000000000000000000000000"
+    },
+    "spod": {
+      "projectId": 2,
+      "poolId": "0xdbce7f4293c91757d1870a4c235a5b32c58deed7f1470c35601f182ff97ab73d",
+      "rewardToken": "0xa9051052B6A88507D3146F13e99145Bbb11DA5ab"
+    }
+  }
+}

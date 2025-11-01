@@ -1,0 +1,18 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": "421614",
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "timestamp": "2025-11-01T03:10:46.026Z",
+  "contracts": {
+    "sHFToken": "0xE68ee00382c45A02F3023c5DCD3cC356259Cc8B7",
+    "HouseStakingVault": "0x0803e8154523cE6FC0c5eE1228eb4A7A1702e03C",
+    "LandStakingVault": "0x284bAb515Fe036a5ddDD43a5b641d5bF0303c3b9",
+    "RentalRevenueManager": "0xc2F3747b141dd1968e517D097f75bBF6E052dFA2"
+  },
+  "stakingToken": {
+    "tokenId": 19,
+    "tokenType": "HOUSE",
+    "fractionToken": "0xd24D5E724B689Ecb7Fc4E5322Cd4afE162C1Fc3E"
+  },
+  "note": "使用 HOUSE 019 (fhouse19) 重新部署的質押池"
+}

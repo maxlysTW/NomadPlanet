@@ -1,0 +1,16 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": "421614",
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "timestamp": "2025-10-27T18:23:57.512Z",
+  "contracts": {
+    "sHFToken": "0xE68ee00382c45A02F3023c5DCD3cC356259Cc8B7",
+    "sLFToken": "0xA95C23A87d063CDBFe4dD86af9c7532A4225a731",
+    "HouseStakingVault": "0x3fC4FCf725Ac2a824698E8Bdca9256d4b2f3F591",
+    "LandStakingVault": "0x284bAb515Fe036a5ddDD43a5b641d5bF0303c3b9",
+    "RentalRevenueManager": "0xc2F3747b141dd1968e517D097f75bBF6E052dFA2"
+  },
+  "features": {
+    "statisticsTracking": true
+  }
+}

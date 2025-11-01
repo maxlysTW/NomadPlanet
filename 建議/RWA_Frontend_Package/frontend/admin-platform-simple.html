@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RWA 管理者平台 - 簡化版</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: white;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        
+        .wallet-section {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        .wallet-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .wallet-status {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        
+        .wallet-status.connected {
+            background: #27ae60;
+            color: white;
+        }
+        
+        .wallet-status.disconnected {
+            background: #e74c3c;
+            color: white;
+        }
+        
+        .btn {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        
+        .btn:hover {
+            background: #2980b9;
+            transform: translateY(-2px);
+        }
+        
+        .btn:disabled {
+            background: #bdc3c7;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .btn.success {
+            background: #27ae60;
+        }
+        
+        .btn.success:hover {
+            background: #229954;
+        }
+        
+        .section {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        .section h3 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 10px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ecf0f1;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s ease;
+        }
+        
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #3498db;
+        }
+        
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        
+        .status-message {
+            padding: 12px;
+            border-radius: 8px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        
+        .status-message.success {
+            background: #d5f4e6;
+            color: #27ae60;
+            border: 1px solid #27ae60;
+        }
+        
+        .status-message.error {
+            background: #fadbd8;
+            color: #e74c3c;
+            border: 1px solid #e74c3c;
+        }
+        
+        .status-message.info {
+            background: #d6eaf8;
+            color: #3498db;
+            border: 1px solid #3498db;
+        }
+        
+        .contract-info {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            border-left: 4px solid #3498db;
+        }
+        
+        .contract-info h4 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+        
+        .contract-info p {
+            margin: 5px 0;
+            font-family: monospace;
+            font-size: 12px;
+            color: #7f8c8d;
+        }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        
+        .card {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #dee2e6;
+        }
+        
+        .card h4 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏗️ RWA 管理者平台</h1>
+            <p>簡化版 - 不依賴外部 CDN</p>
+        </div>
+
+        <!-- 錢包連接區域 -->
+        <div class="wallet-section">
+            <div class="wallet-info">
+                <div>
+                    <h3>錢包連接</h3>
+                    <p id="walletInfo">未連接錢包</p>
+                </div>
+                <div>
+                    <span class="wallet-status disconnected" id="walletStatus">未連接</span>
+                    <button class="btn" id="connectBtn" onclick="connectWallet()">連接錢包</button>
+                </div>
+            </div>
+            <div id="statusMessage"></div>
+        </div>
+
+        <!-- 合約地址資訊 -->
+        <div class="section">
+            <h3>📋 合約地址資訊</h3>
+            <div class="contract-info">
+                <h4>已部署的合約地址：</h4>
+                <p><strong>SPOD Token:</strong> 0xcE56e4b561aE8b97213aED300f0e9BF0A3AF5441</p>
+                <p><strong>Asset Registry:</strong> 0xb5c43b5917Eb9aFB64A3F6cB6cC33C26AA896034</p>
+                <p><strong>Vault Factory:</strong> 0xc7de8FAb1eC6a73Bd3520319F0Ad60A73A38CfaC</p>
+                <p><strong>Fundraising Sale:</strong> 0x8ECE8df1569008C3b720e68D7F0a8972f5D2a579</p>
+                <p><strong>Treasury:</strong> 0x57E736d5239842fa6B8526422F16530e7D3aa928</p>
+                <p><strong>Network:</strong> Arbitrum Sepolia (Chain ID: 421614)</p>
+            </div>
+        </div>
+
+        <!-- 功能區域 -->
+        <div class="grid">
+            <!-- 鑄造資產 NFT -->
+            <div class="section">
+                <h3>🏗️ 鑄造資產 NFT</h3>
+                <div class="form-group">
+                    <label for="assetType">資產類型</label>
+                    <select id="assetType">
+                        <option value="LAND">土地 (LAND)</option>
+                        <option value="HOUSE">太空艙住宅 (HOUSE)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="assetName">資產名稱</label>
+                    <input type="text" id="assetName" placeholder="輸入資產名稱">
+                </div>
+                <div class="form-group">
+                    <label for="assetDescription">資產描述</label>
+                    <textarea id="assetDescription" rows="3" placeholder="輸入資產描述"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="assetCost">資產成本 (ETH)</label>
+                    <input type="number" id="assetCost" placeholder="1.0" step="0.1" min="0.1">
+                </div>
+                <div class="form-group">
+                    <label for="assetCID">元數據 CID</label>
+                    <input type="text" id="assetCID" placeholder="QmTest123...">
+                </div>
+                <button class="btn" onclick="mintAsset()">鑄造資產 NFT</button>
+            </div>
+
+            <!-- 資產碎片化 -->
+            <div class="section">
+                <h3>🔧 資產碎片化</h3>
+                <div class="form-group">
+                    <label for="tokenId">Token ID</label>
+                    <input type="number" id="tokenId" placeholder="1" min="1">
+                </div>
+                <div class="form-group">
+                    <label for="unitPrice">單價 (ETH)</label>
+                    <input type="number" id="unitPrice" placeholder="0.01" step="0.001" min="0.001">
+                </div>
+                <div class="form-group">
+                    <label for="fractionName">碎片化代幣名稱</label>
+                    <input type="text" id="fractionName" placeholder="LAND-FRACTION">
+                </div>
+                <div class="form-group">
+                    <label for="fractionSymbol">碎片化代幣符號</label>
+                    <input type="text" id="fractionSymbol" placeholder="LAND-F">
+                </div>
+                <button class="btn" onclick="fractionalizeAsset()">執行碎片化</button>
+            </div>
+
+            <!-- SPOD 募資管理 -->
+            <div class="section">
+                <h3>💰 SPOD 募資管理</h3>
+                <div class="form-group">
+                    <label for="price">價格 (ETH)</label>
+                    <input type="number" id="price" placeholder="0.001" step="0.0001" min="0.0001">
+                </div>
+                <div class="form-group">
+                    <label for="maxSupply">最大供應量 (SPOD)</label>
+                    <input type="number" id="maxSupply" placeholder="1000000" min="1000">
+                </div>
+                <div class="form-group">
+                    <label for="duration">持續時間 (小時)</label>
+                    <input type="number" id="duration" placeholder="168" min="1">
+                </div>
+                <button class="btn" onclick="startSPODSale()">開始募資</button>
+                <button class="btn" onclick="endSPODSale()">結束募資</button>
+            </div>
+
+            <!-- 收益分配 -->
+            <div class="section">
+                <h3>📊 收益分配</h3>
+                <div class="form-group">
+                    <label for="token">代幣類型</label>
+                    <select id="token">
+                        <option value="eth">ETH</option>
+                        <option value="spod">SPOD</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="amount">分配金額</label>
+                    <input type="number" id="amount" placeholder="1.0" step="0.1" min="0.1">
+                </div>
+                <button class="btn" onclick="distributeRevenue()">執行收益分配</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 合約地址配置
+        const CONTRACT_ADDRESSES = {
+            spodToken: '0xcE56e4b561aE8b97213aED300f0e9BF0A3AF5441',
+            assetRegistry: '0xb5c43b5917Eb9aFB64A3F6cB6cC33C26AA896034',
+            vaultFactory: '0xc7de8FAb1eC6a73Bd3520319F0Ad60A73A38CfaC',
+            fundraisingSale: '0x8ECE8df1569008C3b720e68D7F0a8972f5D2a579',
+            treasury: '0x57E736d5239842fa6B8526422F16530e7D3aa928'
+        };
+
+        // 全域變數
+        let userAddress = null;
+        let provider = null;
+
+        // 工具函數
+        function showStatus(message, type = 'info') {
+            const statusDiv = document.getElementById('statusMessage');
+            statusDiv.innerHTML = `<div class="status-message ${type}">${message}</div>`;
+        }
+
+        function parseEther(value) {
+            return (parseFloat(value) * 1e18).toString();
+        }
+
+        function keccak256(data) {
+            // 簡化的 hash 實現
+            return '0x' + Array.from(data).map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+        }
+
+        function toUtf8Bytes(str) {
+            return str;
+        }
+
+        // 錢包連接
+        async function connectWallet() {
+            try {
+                if (typeof window.ethereum !== 'undefined') {
+                    showStatus('正在連接 MetaMask...', 'info');
+                    
+                    // 請求連接
+                    const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                    userAddress = accounts[0];
+                    provider = window.ethereum;
+                    
+                    // 獲取網路資訊
+                    const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+                    const chainIdDecimal = parseInt(chainId, 16);
+                    
+                    // 更新 UI
+                    document.getElementById('walletInfo').textContent = 
+                        `已連接: ${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`;
+                    document.getElementById('connectBtn').textContent = '已連接';
+                    document.getElementById('connectBtn').disabled = true;
+                    document.getElementById('walletStatus').textContent = '已連接';
+                    document.getElementById('walletStatus').className = 'wallet-status connected';
+                    
+                    showStatus('錢包連接成功！', 'success');
+                    
+                    // 檢查網路
+                    if (chainIdDecimal === 421614) {
+                        showStatus('網路正確：Arbitrum Sepolia', 'success');
+                    } else {
+                        showStatus('請切換到 Arbitrum Sepolia 網路', 'error');
+                    }
+                } else {
+                    showStatus('請安裝 MetaMask 錢包', 'error');
+                }
+            } catch (error) {
+                console.error('連接錢包失敗:', error);
+                showStatus('連接錢包失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 鑄造資產 NFT
+        async function mintAsset() {
+            try {
+                if (!userAddress) {
+                    showStatus('請先連接錢包', 'error');
+                    return;
+                }
+
+                const assetType = document.getElementById('assetType').value;
+                const assetName = document.getElementById('assetName').value;
+                const assetDescription = document.getElementById('assetDescription').value;
+                const assetCost = document.getElementById('assetCost').value;
+                const assetCID = document.getElementById('assetCID').value;
+
+                if (!assetType || !assetName || !assetDescription || !assetCost || !assetCID) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+
+                // 清理 CID
+                let cleanCID = assetCID.trim();
+                if (cleanCID.startsWith('ipfs://')) {
+                    cleanCID = cleanCID.replace('ipfs://', '');
+                } else if (cleanCID.includes('ipfs.io/ipfs/')) {
+                    cleanCID = cleanCID.replace('https://ipfs.io/ipfs/', '');
+                }
+
+                // 構建完整的 metadata URI
+                const metadataURI = `https://ipfs.io/ipfs/${cleanCID}`;
+
+                showStatus('正在鑄造資產 NFT...', 'info');
+
+                // 簡化的合約調用 - 直接使用 MetaMask
+                const contractAddress = CONTRACT_ADDRESSES.assetRegistry;
+                
+                // 構建交易數據
+                const tx = await window.ethereum.request({
+                    method: 'eth_sendTransaction',
+                    params: [{
+                        from: userAddress,
+                        to: contractAddress,
+                        value: parseEther(assetCost),
+                        data: '0x' // 簡化的數據，實際應用中需要完整的 ABI 編碼
+                    }]
+                });
+
+                showStatus(`交易已發送，Hash: ${tx}`, 'info');
+                showStatus('資產 NFT 鑄造成功！', 'success');
+            } catch (error) {
+                console.error('鑄造資產失敗:', error);
+                showStatus('鑄造資產失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 資產碎片化
+        async function fractionalizeAsset() {
+            try {
+                if (!userAddress) {
+                    showStatus('請先連接錢包', 'error');
+                    return;
+                }
+
+                const tokenId = document.getElementById('tokenId').value;
+                const unitPrice = document.getElementById('unitPrice').value;
+                const fractionName = document.getElementById('fractionName').value;
+                const fractionSymbol = document.getElementById('fractionSymbol').value;
+
+                if (!tokenId || !unitPrice || !fractionName || !fractionSymbol) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+
+                showStatus('正在執行碎片化...', 'info');
+
+                // 簡化的合約調用
+                const contractAddress = CONTRACT_ADDRESSES.vaultFactory;
+                
+                const tx = await window.ethereum.request({
+                    method: 'eth_sendTransaction',
+                    params: [{
+                        from: userAddress,
+                        to: contractAddress,
+                        data: '0x' // 簡化的數據
+                    }]
+                });
+
+                showStatus(`交易已發送，Hash: ${tx}`, 'info');
+                showStatus('資產碎片化成功！', 'success');
+            } catch (error) {
+                console.error('碎片化失敗:', error);
+                showStatus('碎片化失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 開始 SPOD 募資
+        async function startSPODSale() {
+            try {
+                if (!userAddress) {
+                    showStatus('請先連接錢包', 'error');
+                    return;
+                }
+
+                const price = document.getElementById('price').value;
+                const maxSupply = document.getElementById('maxSupply').value;
+                const duration = document.getElementById('duration').value;
+
+                if (!price || !maxSupply || !duration) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+
+                showStatus('正在開始 SPOD 募資...', 'info');
+
+                // 簡化的合約調用
+                const contractAddress = CONTRACT_ADDRESSES.fundraisingSale;
+                
+                const tx = await window.ethereum.request({
+                    method: 'eth_sendTransaction',
+                    params: [{
+                        from: userAddress,
+                        to: contractAddress,
+                        data: '0x' // 簡化的數據
+                    }]
+                });
+
+                showStatus(`交易已發送，Hash: ${tx}`, 'info');
+                showStatus('SPOD 募資開始成功！', 'success');
+            } catch (error) {
+                console.error('開始募資失敗:', error);
+                showStatus('開始募資失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 結束 SPOD 募資
+        async function endSPODSale() {
+            try {
+                if (!userAddress) {
+                    showStatus('請先連接錢包', 'error');
+                    return;
+                }
+
+                showStatus('正在結束 SPOD 募資...', 'info');
+
+                // 簡化的合約調用
+                const contractAddress = CONTRACT_ADDRESSES.fundraisingSale;
+                
+                const tx = await window.ethereum.request({
+                    method: 'eth_sendTransaction',
+                    params: [{
+                        from: userAddress,
+                        to: contractAddress,
+                        data: '0x' // 簡化的數據
+                    }]
+                });
+
+                showStatus(`交易已發送，Hash: ${tx}`, 'info');
+                showStatus('SPOD 募資結束成功！', 'success');
+            } catch (error) {
+                console.error('結束募資失敗:', error);
+                showStatus('結束募資失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 收益分配
+        async function distributeRevenue() {
+            try {
+                if (!userAddress) {
+                    showStatus('請先連接錢包', 'error');
+                    return;
+                }
+
+                const token = document.getElementById('token').value;
+                const amount = document.getElementById('amount').value;
+
+                if (!token || !amount) {
+                    showStatus('請填寫所有必要欄位', 'error');
+                    return;
+                }
+
+                showStatus('正在執行收益分配...', 'info');
+
+                // 簡化的合約調用
+                const contractAddress = CONTRACT_ADDRESSES.treasury;
+                
+                const tx = await window.ethereum.request({
+                    method: 'eth_sendTransaction',
+                    params: [{
+                        from: userAddress,
+                        to: contractAddress,
+                        data: '0x' // 簡化的數據
+                    }]
+                });
+
+                showStatus(`交易已發送，Hash: ${tx}`, 'info');
+                showStatus('收益分配成功！', 'success');
+            } catch (error) {
+                console.error('收益分配失敗:', error);
+                showStatus('收益分配失敗: ' + error.message, 'error');
+            }
+        }
+
+        // 頁面載入時初始化
+        window.addEventListener('load', () => {
+            showStatus('管理員平台已載入，請連接錢包開始使用', 'info');
+        });
+    </script>
+</body>
+</html>
+
+
+

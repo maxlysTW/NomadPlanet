@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RWA 碎片化平台 - 主入口</title>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .main-container {
+            max-width: 1000px;
+            width: 100%;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 40px;
+            text-align: center;
+            position: relative;
+        }
+
+        .wallet-section {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        .connect-wallet-btn {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: 2px solid rgba(255,255,255,0.3);
+            padding: 10px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: all 0.3s ease;
+        }
+
+        .connect-wallet-btn:hover {
+            background: rgba(255,255,255,0.3);
+            border-color: rgba(255,255,255,0.5);
+            transform: translateY(-2px);
+        }
+
+        .connect-wallet-btn:disabled {
+            background: rgba(255,255,255,0.1);
+            border-color: rgba(255,255,255,0.2);
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .wallet-info {
+            background: rgba(255,255,255,0.2);
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 0.9em;
+            text-align: center;
+        }
+
+        .status-message {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .status-message.success {
+            background: rgba(40, 167, 69, 0.1);
+            color: #28a745;
+            border: 1px solid rgba(40, 167, 69, 0.3);
+        }
+
+        .status-message.error {
+            background: rgba(220, 53, 69, 0.1);
+            color: #dc3545;
+            border: 1px solid rgba(220, 53, 69, 0.3);
+        }
+
+        .status-message.warning {
+            background: rgba(255, 193, 7, 0.1);
+            color: #ffc107;
+            border: 1px solid rgba(255, 193, 7, 0.3);
+        }
+
+        .status-message.info {
+            background: rgba(23, 162, 184, 0.1);
+            color: #17a2b8;
+            border: 1px solid rgba(23, 162, 184, 0.3);
+        }
+
+        .header h1 {
+            font-size: 3em;
+            margin-bottom: 15px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.3em;
+            opacity: 0.9;
+            margin-bottom: 20px;
+        }
+
+        .platform-selector {
+            padding: 50px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 40px;
+        }
+
+        .platform-card {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 40px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            border: 3px solid transparent;
+        }
+
+        .platform-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+            border-color: #667eea;
+        }
+
+        .platform-card.investor {
+            background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+        }
+
+        .platform-card.admin {
+            background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%);
+        }
+
+        .platform-card.kyc {
+            background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);
+        }
+
+        .platform-icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+        }
+
+        .platform-title {
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .platform-description {
+            font-size: 1.1em;
+            color: #666;
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+
+        .platform-features {
+            list-style: none;
+            text-align: left;
+            margin-bottom: 30px;
+        }
+
+        .platform-features li {
+            padding: 8px 0;
+            color: #555;
+            position: relative;
+            padding-left: 25px;
+        }
+
+        .platform-features li::before {
+            content: '✓';
+            position: absolute;
+            left: 0;
+            color: #28a745;
+            font-weight: bold;
+        }
+
+        .platform-button {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            font-size: 1.2em;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .platform-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .network-info {
+            background: #e9ecef;
+            padding: 20px;
+            text-align: center;
+            border-top: 1px solid #dee2e6;
+        }
+
+        .network-info h3 {
+            color: #495057;
+            margin-bottom: 10px;
+        }
+
+        .network-info p {
+            color: #6c757d;
+            font-size: 0.9em;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .status-online {
+            background-color: #28a745;
+        }
+
+        .status-offline {
+            background-color: #dc3545;
+        }
+
+        @media (max-width: 768px) {
+            .platform-selector {
+                grid-template-columns: 1fr;
+                gap: 30px;
+                padding: 30px;
+            }
+
+            .header h1 {
+                font-size: 2em;
+            }
+
+            .platform-card {
+                padding: 30px;
+            }
+
+            .platform-title {
+                font-size: 1.5em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <div class="header">
+            <div class="wallet-section">
+                <button class="connect-wallet-btn" id="connectWalletBtn" onclick="connectWallet()">
+                    🔗 連接錢包
+                </button>
+                <div class="wallet-info" id="walletInfo" style="display: none;">
+                    未連接錢包
+                </div>
+            </div>
+            
+            <h1>🏦 RWA 碎片化平台</h1>
+            <p>真實世界資產碎片化投資平台</p>
+            
+            <div id="statusMessage" class="status-message" style="display: none;"></div>
+            
+            <div class="network-info">
+                <h3>🌐 網絡狀態</h3>
+                <p>
+                    <span class="status-indicator status-online"></span>
+                    當前網絡: Arbitrum Sepolia 測試網
+                </p>
+                <p style="margin-top: 5px; font-size: 0.8em;">
+                    請確保您的 MetaMask 已連接到正確的測試網
+                </p>
+            </div>
+        </div>
+
+        <div class="platform-selector">
+            <!-- 投資者平台 -->
+            <div class="platform-card investor" onclick="openInvestorPlatform()">
+                <div class="platform-icon">👥</div>
+                <div class="platform-title">投資者平台</div>
+                <div class="platform-description">
+                    投資太空艙住宅和土地資產，購買 SPOD 代幣和 NFT 碎片，享受透明公開的收益分配
+                </div>
+                <ul class="platform-features">
+                    <li>購買 SPOD 代幣參與項目</li>
+                    <li>投資太空艙住宅資產</li>
+                    <li>投資優質土地資產</li>
+                    <li>質押代幣獲得收益</li>
+                    <li>領取投資收益</li>
+                    <li>領取 SPOD 收益</li>
+                </ul>
+                <a href="#" class="platform-button" onclick="openInvestorPlatform()">
+                    進入投資者平台
+                </a>
+            </div>
+
+            <!-- 管理者平台 -->
+            <div class="platform-card admin" onclick="openAdminPlatform()">
+                <div class="platform-icon">⚙️</div>
+                <div class="platform-title">管理者平台</div>
+                <div class="platform-description">
+                    管理資產鑄造、碎片化發行、募資設定和收益分配，控制整個平台的運營流程
+                </div>
+                <ul class="platform-features">
+                    <li>鑄造資產 NFT</li>
+                    <li>執行資產碎片化</li>
+                    <li>創建 LBP 募資池</li>
+                    <li>管理 SPOD 募資</li>
+                    <li>分配收益給投資者</li>
+                    <li>監控平台運營數據</li>
+                </ul>
+                <a href="#" class="platform-button" onclick="openAdminPlatform()">
+                    進入管理者平台
+                </a>
+            </div>
+
+            <!-- Self KYC 驗證平台 -->
+            <div class="platform-card kyc" onclick="openSelfKYC()">
+                <div class="platform-icon">🔐</div>
+                <div class="platform-title">Self KYC 驗證</div>
+                <div class="platform-description">
+                    使用去中心化身份驗證技術，通過手機掃碼完成 KYC 認證，保護您的隱私與安全
+                </div>
+                <ul class="platform-features">
+                    <li>連接 MetaMask 錢包</li>
+                    <li>生成專屬 QR 碼</li>
+                    <li>手機掃碼驗證身份</li>
+                    <li>自動更新 KYC 狀態</li>
+                    <li>查看驗證記錄</li>
+                    <li>管理驗證權限</li>
+                </ul>
+                <a href="#" class="platform-button" onclick="openSelfKYC()">
+                    開始 KYC 驗證
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script>
+        // 全局變量
+        let provider, signer, userAddress;
+        let kycContract;
+
+        // 頁面載入
+        window.addEventListener('load', async function() {
+            checkMetaMaskStatus();
+        });
+
+        // 檢查 MetaMask 狀態
+        function checkMetaMaskStatus() {
+            if (typeof window.ethereum === 'undefined') {
+                document.getElementById('connectWalletBtn').innerHTML = '❌ 請安裝 MetaMask';
+                document.getElementById('connectWalletBtn').disabled = true;
+                showStatus('error', '❌ 請先安裝 MetaMask 瀏覽器擴展');
+            } else {
+                document.getElementById('connectWalletBtn').innerHTML = '🔗 連接錢包';
+                document.getElementById('connectWalletBtn').disabled = false;
+                showStatus('info', '💡 請點擊右上角按鈕連接錢包');
+            }
+        }
+
+        // 連接錢包
+        async function connectWallet() {
+            try {
+                console.log('開始連接錢包...');
+                
+                if (typeof window.ethereum === 'undefined') {
+                    throw new Error('請安裝 MetaMask 錢包');
+                }
+
+                console.log('MetaMask 已檢測到');
+
+                // 檢查是否已經連接
+                const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+                console.log('當前帳戶:', accounts);
+
+                if (accounts.length === 0) {
+                    console.log('請求連接錢包...');
+                    await window.ethereum.request({ method: 'eth_requestAccounts' });
+                    console.log('連接請求已發送');
+                } else {
+                    console.log('錢包已連接');
+                }
+
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                signer = provider.getSigner();
+                userAddress = await signer.getAddress();
+                console.log('用戶地址:', userAddress);
+
+                // 檢查網絡
+                const networkInfo = await CONFIG.UTILS.getNetworkInfo(provider);
+                console.log('網絡信息:', networkInfo);
+                console.log('當前 Chain ID:', networkInfo.chainId);
+                console.log('目標 Chain ID:', CONFIG.NETWORK.chainId);
+                
+                if (!networkInfo.isCorrect) {
+                    // 嘗試切換到正確的網絡
+                    try {
+                        await window.ethereum.request({
+                            method: 'wallet_switchEthereumChain',
+                            params: [{ chainId: '0x66eee' }], // 421614 in hex
+                        });
+                        // 重新獲取網絡信息
+                        const newNetworkInfo = await CONFIG.UTILS.getNetworkInfo(provider);
+                        if (!newNetworkInfo.isCorrect) {
+                            throw new Error(`請切換到 ${CONFIG.NETWORK.name} 測試網 (當前: ${networkInfo.chainId}, 需要: ${CONFIG.NETWORK.chainId})`);
+                        }
+                    } catch (switchError) {
+                        // 如果網絡不存在，嘗試添加
+                        if (switchError.code === 4902) {
+                            await window.ethereum.request({
+                                method: 'wallet_addEthereumChain',
+                                params: [{
+                                    chainId: '0x66eee',
+                                    chainName: 'Arbitrum Sepolia',
+                                    nativeCurrency: {
+                                        name: 'ETH',
+                                        symbol: 'ETH',
+                                        decimals: 18
+                                    },
+                                    rpcUrls: ['https://sepolia-rollup.arbitrum.io/rpc'],
+                                    blockExplorerUrls: ['https://sepolia.arbiscan.io/']
+                                }],
+                            });
+                        } else {
+                            throw new Error(`請切換到 ${CONFIG.NETWORK.name} 測試網 (當前: ${networkInfo.chainId}, 需要: ${CONFIG.NETWORK.chainId})`);
+                        }
+                    }
+                }
+
+                // 初始化 KYC 合約
+                try {
+                    kycContract = new ethers.Contract(CONFIG.CONTRACTS.BasicKYCGate, CONFIG.KYC_GATE_ABI, signer);
+                    console.log('KYC 合約已初始化');
+                } catch (contractError) {
+                    console.error('KYC 合約初始化失敗:', contractError);
+                    showStatus('warning', '⚠️ KYC 合約初始化失敗，某些功能可能無法使用');
+                }
+
+                // 隱藏連接按鈕，顯示錢包資訊
+                document.getElementById('connectWalletBtn').style.display = 'none';
+                document.getElementById('walletInfo').style.display = 'block';
+                document.getElementById('walletInfo').innerHTML = `
+                    <strong>${userAddress.slice(0, 6)}...${userAddress.slice(-4)}</strong><br>
+                    <small>${networkInfo.name}</small><br>
+                    <button onclick="disconnectWallet()" style="background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 2px 8px; border-radius: 10px; font-size: 0.7em; cursor: pointer; margin-top: 5px;">斷開連接</button>
+                `;
+
+                showStatus('success', '✅ 錢包連接成功');
+            } catch (error) {
+                console.error('連接失敗:', error);
+                console.error('錯誤詳情:', {
+                    message: error.message,
+                    code: error.code,
+                    stack: error.stack
+                });
+                showStatus('error', `❌ 連接失敗: ${error.message}`);
+                
+                if (error.code === 4001) {
+                    showStatus('error', '❌ 用戶拒絕連接錢包');
+                } else if (error.code === -32002) {
+                    showStatus('error', '❌ 連接請求已存在，請檢查 MetaMask');
+                }
+            }
+        }
+
+        // 斷開錢包連接
+        async function disconnectWallet() {
+            try {
+                // 清除所有連接狀態
+                provider = null;
+                signer = null;
+                userAddress = null;
+                kycContract = null;
+
+                // 顯示連接按鈕，隱藏錢包資訊
+                document.getElementById('connectWalletBtn').style.display = 'block';
+                document.getElementById('walletInfo').style.display = 'none';
+                
+                showStatus('info', 'ℹ️ 錢包已斷開連接');
+            } catch (error) {
+                console.error('斷開連接失敗:', error);
+                showStatus('error', `❌ 斷開連接失敗: ${error.message}`);
+            }
+        }
+
+        // 檢查 KYC 狀態
+        async function checkKYCStatus() {
+            try {
+                if (!kycContract || !userAddress) {
+                    throw new Error('請先連接錢包');
+                }
+
+                console.log('檢查 KYC 狀態...');
+                const isKYCVerified = await kycContract.isKYCVerified(userAddress);
+                console.log('KYC 狀態:', isKYCVerified);
+                
+                return isKYCVerified;
+            } catch (error) {
+                console.error('KYC 檢查失敗:', error);
+                return false;
+            }
+        }
+
+        // 檢查管理者 KYC 狀態
+        async function checkAdminKYCStatus() {
+            try {
+                if (!kycContract || !userAddress) {
+                    throw new Error('請先連接錢包');
+                }
+
+                console.log('檢查管理者 KYC 狀態...');
+                
+                // 檢查是否為預設管理者地址
+                const defaultAdminAddress = '0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9';
+                if (userAddress.toLowerCase() === defaultAdminAddress.toLowerCase()) {
+                    console.log('用戶是預設管理者');
+                    return true;
+                }
+
+                // 檢查是否在本地存儲的管理者 KYC 列表中
+                const adminKYCList = JSON.parse(localStorage.getItem('adminKYCList') || '[]');
+                const isInAdminList = adminKYCList.some(admin => 
+                    admin.address.toLowerCase() === userAddress.toLowerCase()
+                );
+                
+                if (isInAdminList) {
+                    console.log('用戶在管理者 KYC 列表中');
+                    return true;
+                }
+
+                // 檢查是否通過鏈上 KYC 合約驗證
+                const isAdminKYCVerified = await kycContract.isKYC(userAddress);
+                console.log('鏈上管理者 KYC 狀態:', isAdminKYCVerified);
+                
+                return isAdminKYCVerified;
+            } catch (error) {
+                console.error('管理者 KYC 檢查失敗:', error);
+                return false;
+            }
+        }
+
+        // 檢查 KYC 並打開管理者平台
+        async function checkKYCAndOpenAdmin() {
+            try {
+                if (!provider || !signer || !userAddress) {
+                    showStatus('error', '❌ 請先連接錢包');
+                    return;
+                }
+
+                showStatus('info', '🔍 檢查管理者權限...');
+                
+                const isAdminKYCVerified = await checkAdminKYCStatus();
+                
+                if (isAdminKYCVerified) {
+                    showStatus('success', '✅ 管理者權限驗證通過，正在進入管理者平台...');
+                    setTimeout(() => {
+                        window.location.href = 'admin-platform.html';
+                    }, 1000);
+                } else {
+                    showStatus('error', '❌ 您沒有管理者權限，無法進入管理者平台');
+                    showStatus('info', '💡 只有通過管理者 KYC 驗證的用戶才能進入');
+                }
+            } catch (error) {
+                console.error('管理者權限檢查失敗:', error);
+                showStatus('error', `❌ 管理者權限檢查失敗: ${error.message}`);
+            }
+        }
+
+        // 打開投資者平台
+        async function openInvestorPlatform() {
+            if (!provider || !signer || !userAddress) {
+                showStatus('error', '❌ 請先連接錢包');
+                return;
+            }
+            window.location.href = 'investor-platform.html';
+        }
+
+        // 打開管理者平台
+        async function openAdminPlatform() {
+            if (!provider || !signer || !userAddress) {
+                showStatus('error', '❌ 請先連接錢包');
+                return;
+            }
+            window.location.href = 'admin-platform.html';
+        }
+
+        // 打開 Self KYC 驗證平台
+        function openSelfKYC() {
+            showStatus('info', '🔐 正在進入 Self KYC 驗證平台...');
+            setTimeout(() => {
+                window.location.href = 'self-kyc-verification.html';
+            }, 500);
+        }
+
+        // 顯示狀態消息
+        function showStatus(type, message) {
+            const statusElement = document.getElementById('statusMessage');
+            statusElement.className = `status-message ${type}`;
+            statusElement.textContent = message;
+            statusElement.style.display = 'block';
+            
+            // 3秒後自動隱藏
+            setTimeout(() => {
+                statusElement.style.display = 'none';
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

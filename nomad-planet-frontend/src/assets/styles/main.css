@@ -1,0 +1,193 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 重置樣式 */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+body {
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: #1a1a1a;
+  background: linear-gradient(135deg, #0a0e27 0%, #1a237e 100%);
+  min-height: 100vh;
+}
+
+/* 太空科技主題變量 */
+:root {
+  --space-dark: #0a0e27;
+  --space-blue: #1a237e;
+  --space-light: #e8eaf6;
+  --neon-cyan: #00bcd4;
+  --neon-purple: #9c27b0;
+  --success: #4caf50;
+  --warning: #ff9800;
+  --error: #f44336;
+  --info: #2196f3;
+}
+
+/* 容器樣式 */
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.container-fluid {
+  width: 100%;
+  padding: 0 1rem;
+}
+
+/* 太空卡片樣式 */
+.space-card {
+  background: rgba(26, 35, 126, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(232, 234, 246, 0.2);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  transition: all 0.3s ease;
+}
+
+.space-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+  border-color: var(--neon-cyan);
+}
+
+/* 按鈕樣式 */
+.btn-primary {
+  background: linear-gradient(135deg, #2196f3 0%, #1976d2 100%);
+  border: 1px solid #1e88e5;
+  box-shadow: 0 4px 15px rgba(33, 150, 243, 0.3);
+  transition: all 0.3s ease;
+  border-radius: 8px;
+  padding: 0.75rem 1.5rem;
+  color: white;
+  font-weight: 500;
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(33, 150, 243, 0.4);
+}
+
+.btn-neon {
+  background: linear-gradient(135deg, var(--neon-cyan) 0%, var(--neon-purple) 100%);
+  border: 1px solid var(--neon-cyan);
+  box-shadow: 0 0 20px rgba(0, 188, 212, 0.5);
+  animation: neon-pulse 2s infinite;
+  border-radius: 8px;
+  padding: 0.75rem 1.5rem;
+  color: white;
+  font-weight: 500;
+}
+
+@keyframes neon-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 20px rgba(0, 188, 212, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(0, 188, 212, 0.8);
+  }
+}
+
+/* 輸入框樣式 */
+.space-input {
+  background: rgba(26, 35, 126, 0.05);
+  border: 1px solid rgba(232, 234, 246, 0.3);
+  border-radius: 12px;
+  color: var(--space-light);
+  transition: all 0.3s ease;
+  padding: 0.75rem;
+}
+
+.space-input:focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 0 3px rgba(0, 188, 212, 0.1);
+  background: rgba(26, 35, 126, 0.1);
+  outline: none;
+}
+
+/* 載入動畫 */
+.space-loader {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(0, 188, 212, 0.3);
+  border-top: 3px solid var(--neon-cyan);
+  border-radius: 50%;
+  animation: space-spin 1s linear infinite;
+}
+
+@keyframes space-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* 懸停效果 */
+.hover-lift {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hover-lift:hover {
+  transform: translateY(-4px) scale(1.02);
+}
+
+/* 響應式設計 */
+@media (max-width: 640px) {
+  .container {
+    padding: 0 0.75rem;
+  }
+
+  .space-card {
+    margin-bottom: 1rem;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1024px) {
+  .container {
+    padding: 0 2rem;
+  }
+}
+
+@media (min-width: 1025px) {
+  .container {
+    padding: 0 3rem;
+  }
+}
+
+/* 滾動條樣式 */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(26, 35, 126, 0.1);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--neon-cyan);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--neon-purple);
+}

@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Self Protocol 整合測試</title>
+    
+    <!-- ethers.js -->
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .btn {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .btn:hover {
+            background: #0056b3;
+        }
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .success { color: green; }
+        .error { color: red; }
+        .info { color: blue; }
+        #qr-area {
+            border: 2px dashed #ccc;
+            padding: 20px;
+            text-align: center;
+            margin: 20px 0;
+            border-radius: 5px;
+        }
+        .log {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Self Protocol 整合測試</h1>
+        
+        <div class="section">
+            <h3>步驟 1: 連接錢包</h3>
+            <button id="connect-wallet" class="btn">連接 MetaMask</button>
+            <div id="wallet-status"></div>
+        </div>
+        
+        <div class="section">
+            <h3>步驟 2: 測試 Self SDK 載入</h3>
+            <button id="test-sdk" class="btn">測試 SDK 載入</button>
+            <div id="sdk-status"></div>
+        </div>
+        
+        <div class="section">
+            <h3>步驟 3: 生成 Self QR 碼</h3>
+            <button id="generate-qr" class="btn">生成 QR 碼</button>
+            <div id="qr-area">QR 碼將在此處顯示</div>
+        </div>
+        
+        <div class="section">
+            <h3>測試日誌</h3>
+            <button id="clear-log" class="btn">清除日誌</button>
+            <div id="log" class="log"></div>
+        </div>
+    </div>
+
+    <script>
+        // 日誌函數
+        function log(message, type = 'info') {
+            const logElement = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.className = type;
+            logEntry.innerHTML = `[${timestamp}] ${message}`;
+            logElement.appendChild(logEntry);
+            logElement.scrollTop = logElement.scrollHeight;
+            console.log(`[${type.toUpperCase()}]`, message);
+        }
+
+        // Self SDK 測試類
+        class SelfSDKTest {
+            constructor() {
+                this.userAccount = null;
+                this.web3Provider = null;
+                this.selfApp = null;
+                this.universalLink = null;
+                
+                this.init();
+            }
+            
+            init() {
+                log('初始化 Self SDK 測試環境');
+                this.setupEventListeners();
+            }
+            
+            setupEventListeners() {
+                document.getElementById('connect-wallet').addEventListener('click', () => this.connectWallet());
+                document.getElementById('test-sdk').addEventListener('click', () => this.testSDKLoad());
+                document.getElementById('generate-qr').addEventListener('click', () => this.generateQRCode());
+                document.getElementById('clear-log').addEventListener('click', () => this.clearLog());
+            }
+            
+            async connectWallet() {
+                try {
+                    log('開始連接 MetaMask 錢包...');
+                    
+                    if (typeof window.ethereum === 'undefined') {
+                        throw new Error('請安裝 MetaMask 錢包');
+                    }
+                    
+                    const accounts = await window.ethereum.request({
+                        method: 'eth_requestAccounts'
+                    });
+                    
+                    if (accounts.length === 0) {
+                        throw new Error('未選擇任何帳戶');
+                    }
+                    
+                    this.userAccount = accounts[0];
+                    this.web3Provider = new ethers.providers.Web3Provider(window.ethereum);
+                    
+                    const network = await this.web3Provider.getNetwork();
+                    
+                    log(`錢包連接成功！`, 'success');
+                    log(`地址: ${this.userAccount}`);
+                    log(`網路: ${network.name} (Chain ID: ${network.chainId})`);
+                    
+                    document.getElementById('wallet-status').innerHTML = `
+                        <div class="success">
+                            <p><strong>✅ 錢包已連接</strong></p>
+                            <p>地址: ${this.userAccount}</p>
+                            <p>網路: ${network.name}</p>
+                        </div>
+                    `;
+                    
+                } catch (error) {
+                    log(`錢包連接失敗: ${error.message}`, 'error');
+                    document.getElementById('wallet-status').innerHTML = `
+                        <div class="error">❌ ${error.message}</div>
+                    `;
+                }
+            }
+            
+            async testSDKLoad() {
+                try {
+                    log('測試 Self SDK 載入...');
+                    
+                    // 方法 1: 嘗試動態載入官方 SDK
+                    try {
+                        log('嘗試載入官方 Self SDK...');
+                        
+                        const coreModule = await import('https://unpkg.com/@selfxyz/core@latest/dist/index.js');
+                        const qrcodeModule = await import('https://unpkg.com/@selfxyz/qrcode@latest/dist/index.js');
+                        
+                        log('官方 SDK 載入成功！', 'success');
+                        log(`Core module keys: ${Object.keys(coreModule).join(', ')}`);
+                        log(`QRCode module keys: ${Object.keys(qrcodeModule).join(', ')}`);
+                        
+                        this.selfSDK = { ...coreModule, ...qrcodeModule };
+                        
+                        document.getElementById('sdk-status').innerHTML = `
+                            <div class="success">
+                                <p><strong>✅ 官方 Self SDK 載入成功</strong></p>
+                                <p>Core 模組: ${Object.keys(coreModule).length} 個匯出</p>
+                                <p>QRCode 模組: ${Object.keys(qrcodeModule).length} 個匯出</p>
+                            </div>
+                        `;
+                        
+                        return;
+                        
+                    } catch (sdkError) {
+                        log(`官方 SDK 載入失敗: ${sdkError.message}`, 'error');
+                    }
+                    
+                    // 方法 2: 使用備用實作
+                    log('使用備用 SDK 實作...');
+                    
+                    this.selfSDK = this.createFallbackSDK();
+                    
+                    log('備用 SDK 創建成功', 'success');
+                    
+                    document.getElementById('sdk-status').innerHTML = `
+                        <div class="info">
+                            <p><strong>⚠️ 使用備用 SDK 實作</strong></p>
+                            <p>官方 SDK 載入失敗，使用本地備用方案</p>
+                        </div>
+                    `;
+                    
+                } catch (error) {
+                    log(`SDK 測試失敗: ${error.message}`, 'error');
+                    document.getElementById('sdk-status').innerHTML = `
+                        <div class="error">❌ SDK 測試失敗: ${error.message}</div>
+                    `;
+                }
+            }
+            
+            createFallbackSDK() {
+                log('創建備用 SDK...');
+                
+                const SelfAppBuilder = class {
+                    constructor(config) {
+                        this.config = config;
+                        log(`SelfAppBuilder 配置: ${JSON.stringify(config, null, 2)}`);
+                    }
+                    
+                    build() {
+                        const app = {
+                            id: 'self_app_' + Math.random().toString(36).substring(2, 15),
+                            config: this.config,
+                            data: JSON.stringify(this.config)
+                        };
+                        log(`Self App 建立: ${app.id}`);
+                        return app;
+                    }
+                };
+                
+                const getUniversalLink = (app) => {
+                    const baseUrl = 'https://self.xyz/verify';
+                    const link = `${baseUrl}?data=${encodeURIComponent(app.data)}`;
+                    log(`Universal Link 生成: ${link.substring(0, 100)}...`);
+                    return link;
+                };
+                
+                const SelfQRcodeWrapper = class {
+                    constructor(options) {
+                        this.options = options;
+                        this.selfApp = options.selfApp;
+                        this.onSuccess = options.onSuccess;
+                        this.onError = options.onError;
+                        log('SelfQRcodeWrapper 初始化');
+                    }
+                    
+                    render(container) {
+                        const qrData = getUniversalLink(this.selfApp);
+                        log(`渲染 QR 碼到容器，資料長度: ${qrData.length}`);
+                        this.generateQRCode(qrData, container);
+                    }
+                    
+                    async generateQRCode(data, container) {
+                        try {
+                            log('生成 QR 碼圖片...');
+                            
+                            // 嘗試 Google Chart API
+                            const qrUrl = `https://chart.googleapis.com/chart?chs=300x300&cht=qr&chl=${encodeURIComponent(data)}`;
+                            
+                            const img = document.createElement('img');
+                            img.src = qrUrl;
+                            img.style.width = '300px';
+                            img.style.height = '300px';
+                            img.style.border = '1px solid #ddd';
+                            img.style.borderRadius = '8px';
+                            
+                            img.onload = () => {
+                                log('QR 碼圖片載入成功', 'success');
+                                container.innerHTML = '';
+                                container.appendChild(img);
+                                
+                                const info = document.createElement('div');
+                                info.innerHTML = `
+                                    <p style="margin-top: 15px;"><strong>使用 Self 應用掃描此 QR 碼</strong></p>
+                                    <p style="font-size: 12px; color: #666;">
+                                        資料長度: ${data.length} 字元<br>
+                                        生成方法: Google Chart API
+                                    </p>
+                                    <button onclick="navigator.clipboard.writeText('${data}')" style="margin-top: 10px; padding: 5px 10px; background: #28a745; color: white; border: none; border-radius: 3px; cursor: pointer;">
+                                        複製連結
+                                    </button>
+                                `;
+                                container.appendChild(info);
+                            };
+                            
+                            img.onerror = () => {
+                                log('QR 碼圖片載入失敗，顯示備用內容', 'error');
+                                this.showFallbackInfo(data, container);
+                            };
+                            
+                        } catch (error) {
+                            log(`生成 QR 碼失敗: ${error.message}`, 'error');
+                            this.showFallbackInfo(data, container);
+                        }
+                    }
+                    
+                    showFallbackInfo(data, container) {
+                        container.innerHTML = `
+                            <div style="border: 2px dashed #ccc; padding: 20px; text-align: center; border-radius: 8px;">
+                                <p><strong>⚠️ 無法生成 QR 碼圖片</strong></p>
+                                <p>請手動複製以下連結到 Self 應用：</p>
+                                <textarea readonly style="width: 100%; height: 100px; margin: 10px 0; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 10px;">${data}</textarea>
+                                <button onclick="navigator.clipboard.writeText('${data}')" style="background: #007bff; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">
+                                    複製連結
+                                </button>
+                            </div>
+                        `;
+                        log('顯示備用資訊完成');
+                    }
+                };
+                
+                return {
+                    SelfAppBuilder,
+                    getUniversalLink,
+                    SelfQRcodeWrapper
+                };
+            }
+            
+            async generateQRCode() {
+                try {
+                    log('開始生成 Self QR 碼...');
+                    
+                    if (!this.userAccount) {
+                        throw new Error('請先連接錢包');
+                    }
+                    
+                    if (!this.selfSDK) {
+                        throw new Error('請先測試 SDK 載入');
+                    }
+                    
+                    // Self 應用配置
+                    const selfConfig = {
+                        version: 2,
+                        appName: "Self Protocol 測試",
+                        scope: "self-test",
+                        endpoint: `${window.location.origin}/api/verify`,
+                        logoBase64: "https://i.postimg.cc/mrmVf9hm/self.png",
+                        userId: this.userAccount,
+                        endpointType: "staging_https",
+                        userIdType: "hex",
+                        userDefinedData: "Self Protocol Integration Test",
+                        disclosures: {
+                            minimumAge: 18,
+                            nationality: true,
+                            gender: true,
+                            ofac: false
+                        }
+                    };
+                    
+                    log(`Self 配置: ${JSON.stringify(selfConfig, null, 2)}`);
+                    
+                    // 建立 Self 應用
+                    const { SelfAppBuilder, getUniversalLink, SelfQRcodeWrapper } = this.selfSDK;
+                    
+                    this.selfApp = new SelfAppBuilder(selfConfig).build();
+                    this.universalLink = getUniversalLink(this.selfApp);
+                    
+                    log(`Self App ID: ${this.selfApp.id}`, 'success');
+                    log(`Universal Link: ${this.universalLink.substring(0, 100)}...`);
+                    
+                    // 創建並渲染 QR 碼
+                    const qrWrapper = new SelfQRcodeWrapper({
+                        selfApp: this.selfApp,
+                        onSuccess: () => {
+                            log('Self 驗證成功！', 'success');
+                        },
+                        onError: (error) => {
+                            log(`Self 驗證失敗: ${error.message}`, 'error');
+                        }
+                    });
+                    
+                    const qrArea = document.getElementById('qr-area');
+                    qrWrapper.render(qrArea);
+                    
+                    log('QR 碼生成完成！', 'success');
+                    
+                } catch (error) {
+                    log(`生成 QR 碼失敗: ${error.message}`, 'error');
+                    
+                    document.getElementById('qr-area').innerHTML = `
+                        <div class="error">
+                            <p><strong>❌ 生成失敗</strong></p>
+                            <p>${error.message}</p>
+                        </div>
+                    `;
+                }
+            }
+            
+            clearLog() {
+                document.getElementById('log').innerHTML = '';
+            }
+        }
+
+        // 初始化測試
+        document.addEventListener('DOMContentLoaded', function() {
+            log('頁面載入完成，初始化測試環境');
+            new SelfSDKTest();
+        });
+    </script>
+</body>
+</html>

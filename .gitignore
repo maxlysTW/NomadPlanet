@@ -1,0 +1,34 @@
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Archives (ignore zip files in root, but allow them in subdirectories)
+/*.zip
+/*.tar.gz
+/*.tgz
+
+# Temporary files
+*.tmp
+*.temp
+
+# Ignore root level markdown files except README
+/*.md
+!README.md
+

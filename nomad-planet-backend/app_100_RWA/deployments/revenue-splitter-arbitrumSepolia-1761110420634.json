@@ -1,0 +1,22 @@
+{
+  "network": "arbitrumSepolia",
+  "chainId": 421614,
+  "timestamp": "2025-10-22T05:20:20.229Z",
+  "deployer": "0x43Cd10Fa65b6eDC4E0cAB4847CF181BD110E01a9",
+  "contracts": {
+    "RevenueSplitter": "0x0A91E9F0deC94F92E0584AfA9BEf5CbEd25e7dbD"
+  },
+  "roles": {
+    "ADMIN_ROLE": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "DEPOSITOR_ROLE": "0x8f4f2da22e8ac8f11e15f9fc141cddbb5deea8800186560abb6e68c5496619a9",
+    "VAULT_ROLE": "0x31e0210044b4f6757ce6aa31f9c6e8d4896d24a755014887391a926c5224d959"
+  },
+  "examples": {
+    "projectId": 1,
+    "poolIds": {
+      "eth": "0xada5013122d395ba3c54772283fb069b10426056ef8ca54750cb9bb552a59e7d",
+      "usdt": "0xe90b7bceb6e7df5418fb78d8ee546e97c83a08bbccc01a0644d599ccd2a7c2e0",
+      "spod": "0xcc69885fda6bcc1a4ace058b4a62bf5e179ea78fd58a1ccd71c22cc9b688792f"
+    }
+  }
+}

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR 碼生成測試</title>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <script src="https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+        }
+        button:hover { background: #0056b3; }
+        .result {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+        }
+        .success { background: #d4edda; border-color: #c3e6cb; }
+        .error { background: #f8d7da; border-color: #f5c6cb; }
+        .qr-display {
+            text-align: center;
+            margin: 20px 0;
+        }
+        .qr-display img {
+            max-width: 300px;
+            border: 2px solid #007bff;
+            border-radius: 10px;
+            padding: 10px;
+            background: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔳 QR 碼生成測試工具</h1>
+        <p>測試不同的 QR 碼生成方法</p>
+        
+        <div>
+            <label for="testText">測試文字:</label><br>
+            <input type="text" id="testText" value="https://example.com/test?data=123" style="width: 100%; padding: 8px; margin: 10px 0;">
+        </div>
+        
+        <div>
+            <button onclick="testLocalQRCode()">測試本地 QRCode 庫</button>
+            <button onclick="testGoogleChart()">測試 Google Chart API</button>
+            <button onclick="testQRServer()">測試 QR Server API</button>
+            <button onclick="testManualQR()">測試手動生成</button>
+            <button onclick="testAllMethods()">測試所有方法</button>
+        </div>
+        
+        <div id="results"></div>
+        <div id="qrDisplay" class="qr-display"></div>
+    </div>
+
+    <script>
+        function addResult(message, type = 'info') {
+            const results = document.getElementById('results');
+            const div = document.createElement('div');
+            div.className = `result ${type}`;
+            div.innerHTML = `<strong>${new Date().toLocaleTimeString()}:</strong> ${message}`;
+            results.appendChild(div);
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+        
+        function displayQR(src, title) {
+            const display = document.getElementById('qrDisplay');
+            display.innerHTML = `
+                <h3>${title}</h3>
+                <img src="${src}" alt="QR Code" onerror="this.alt='載入失敗'; this.style.border='2px dashed red';">
+                <p style="font-size: 12px; color: #666; word-break: break-all;">${src.substring(0, 100)}...</p>
+            `;
+        }
+        
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('qrDisplay').innerHTML = '';
+        }
+        
+        async function testLocalQRCode() {
+            clearResults();
+            const text = document.getElementById('testText').value;
+            
+            try {
+                addResult('檢查 QRCode 庫載入狀態...');
+                
+                if (typeof QRCode === 'undefined') {
+                    throw new Error('QRCode 庫未載入');
+                }
+                
+                addResult(`QRCode 庫已載入: ${typeof QRCode}`, 'success');
+                
+                const qrDataURL = await QRCode.toDataURL(text, {
+                    width: 300,
+                    margin: 2,
+                    color: {
+                        dark: '#000000',
+                        light: '#FFFFFF'
+                    }
+                });
+                
+                addResult('本地 QRCode 庫生成成功!', 'success');
+                displayQR(qrDataURL, '本地 QRCode 庫生成');
+                
+            } catch (error) {
+                addResult(`本地 QRCode 庫失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        async function testGoogleChart() {
+            const text = document.getElementById('testText').value;
+            
+            try {
+                addResult('測試 Google Chart API...');
+                const url = `https://chart.googleapis.com/chart?chs=300x300&cht=qr&chl=${encodeURIComponent(text)}`;
+                
+                // 測試圖片載入
+                await testImageLoad(url);
+                addResult('Google Chart API 生成成功!', 'success');
+                displayQR(url, 'Google Chart API 生成');
+                
+            } catch (error) {
+                addResult(`Google Chart API 失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        async function testQRServer() {
+            const text = document.getElementById('testText').value;
+            
+            try {
+                addResult('測試 QR Server API...');
+                const url = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(text)}`;
+                
+                // 測試圖片載入
+                await testImageLoad(url);
+                addResult('QR Server API 生成成功!', 'success');
+                displayQR(url, 'QR Server API 生成');
+                
+            } catch (error) {
+                addResult(`QR Server API 失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        function testManualQR() {
+            const text = document.getElementById('testText').value;
+            
+            try {
+                addResult('測試手動生成...');
+                const canvas = generateSimpleQRCode(text, 300);
+                addResult('手動生成成功!', 'success');
+                displayQR(canvas, '手動圖案生成');
+                
+            } catch (error) {
+                addResult(`手動生成失敗: ${error.message}`, 'error');
+            }
+        }
+        
+        async function testAllMethods() {
+            clearResults();
+            addResult('開始測試所有 QR 碼生成方法...');
+            
+            await testLocalQRCode();
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            await testGoogleChart();
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            await testQRServer();
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            testManualQR();
+            
+            addResult('所有測試完成!', 'success');
+        }
+        
+        function testImageLoad(url) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(true);
+                img.onerror = () => reject(new Error('圖片載入失敗'));
+                img.src = url;
+                
+                // 設置 10 秒超時
+                setTimeout(() => {
+                    reject(new Error('圖片載入超時'));
+                }, 10000);
+            });
+        }
+        
+        // 手動生成簡單的 QR 碼圖案
+        function generateSimpleQRCode(text, size = 200) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = size;
+            canvas.height = size;
+            
+            const blockSize = size / 25;
+            
+            // 填充白色背景
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, size, size);
+            
+            // 生成偽隨機圖案
+            ctx.fillStyle = '#000000';
+            for (let i = 0; i < 25; i++) {
+                for (let j = 0; j < 25; j++) {
+                    const hash = simpleHash(text + i + j);
+                    if (hash % 3 === 0) {
+                        ctx.fillRect(i * blockSize, j * blockSize, blockSize, blockSize);
+                    }
+                }
+            }
+            
+            // 添加定位標記
+            drawPositionMarker(ctx, 0, 0, blockSize);
+            drawPositionMarker(ctx, 18 * blockSize, 0, blockSize);
+            drawPositionMarker(ctx, 0, 18 * blockSize, blockSize);
+            
+            return canvas.toDataURL();
+        }
+        
+        function simpleHash(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                const char = str.charCodeAt(i);
+                hash = ((hash << 5) - hash) + char;
+                hash = hash & hash;
+            }
+            return Math.abs(hash);
+        }
+        
+        function drawPositionMarker(ctx, x, y, blockSize) {
+            // 外框 (7x7)
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(x, y, 7 * blockSize, 7 * blockSize);
+            
+            // 內部白色 (5x5)
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(x + blockSize, y + blockSize, 5 * blockSize, 5 * blockSize);
+            
+            // 中心黑色 (3x3)
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(x + 2 * blockSize, y + 2 * blockSize, 3 * blockSize, 3 * blockSize);
+        }
+        
+        // 頁面載入時的檢查
+        window.addEventListener('load', function() {
+            addResult('頁面載入完成');
+            addResult(`ethers 庫: ${typeof ethers}`);
+            addResult(`QRCode 庫: ${typeof QRCode}`);
+            
+            if (typeof QRCode === 'undefined') {
+                addResult('QRCode 庫未載入，將測試其他方法', 'error');
+            }
+        });
+    </script>
+</body>
+</html>
